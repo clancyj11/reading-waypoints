@@ -1,22 +1,28 @@
 import { App, FuzzySuggestModal, Modal, Notice, Setting, TFile } from "obsidian";
 import { LocationType } from "./waypoint";
 
-export class BookPickerModal extends FuzzySuggestModal<TFile> {
-	constructor(app: App, private books: TFile[], private onPick: (book: TFile) => void) {
+export class NotePickerModal extends FuzzySuggestModal<TFile> {
+	constructor(
+		app: App,
+		private notes: TFile[],
+		placeholder: string,
+		private textOf: (note: TFile) => string,
+		private onPick: (note: TFile) => void,
+	) {
 		super(app);
-		this.setPlaceholder("Choose a book…");
+		this.setPlaceholder(placeholder);
 	}
 
 	getItems(): TFile[] {
-		return this.books;
+		return this.notes;
 	}
 
-	getItemText(book: TFile): string {
-		return book.basename;
+	getItemText(note: TFile): string {
+		return this.textOf(note);
 	}
 
-	onChooseItem(book: TFile): void {
-		this.onPick(book);
+	onChooseItem(note: TFile): void {
+		this.onPick(note);
 	}
 }
 

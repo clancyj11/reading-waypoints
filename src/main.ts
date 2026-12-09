@@ -1,8 +1,8 @@
 import { MarkdownView, Notice, Plugin, TFile, moment } from "obsidian";
 import { bookLocationType, frontmatterOf, isBook, listBooks } from "./books";
-import { BookPickerModal, WaypointModal } from "./modals";
-import { DEFAULT_SETTINGS, WaypointSettingTab, WaypointSettings, headingTarget } from "./settings";
-import { LocationType, formatLocation, insertWaypoint, lastLocation, locationValue, renderWaypoint } from "./waypoint";
+import { NotePickerModal, WaypointModal } from "./modals";
+import { DEFAULT_SETTINGS, WaypointSettingTab, WaypointSettings } from "./settings";
+import { LocationType, formatLocation, headingTarget, insertWaypoint, lastLocation, locationValue, renderWaypoint } from "./waypoint";
 
 declare global {
 	interface Window {
@@ -62,7 +62,7 @@ export default class ReadingWaypointsPlugin extends Plugin {
 			new Notice(`No book notes found with the ${bookMode} "${bookValue}". You can change this in the Reading Waypoints settings.`);
 			return;
 		}
-		new BookPickerModal(this.app, books, (book) => void this.openWaypointModal(book)).open();
+		new NotePickerModal(this.app, books, "Choose a book…", (book) => book.basename, (book) => void this.openWaypointModal(book)).open();
 	}
 
 	async openWaypointModal(book: TFile): Promise<void> {

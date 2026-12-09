@@ -137,3 +137,26 @@ test("matchesProperty: exists, equals, list contains", () => {
   assert.ok(!w.matchesProperty({ type: "film" }, "type=book"));
   assert.ok(!w.matchesProperty({}, "type"));
 });
+
+test("headingTarget: template heading only in template mode, manual otherwise", () => {
+  const manual = { path: ["Waypoints"], level: 2 };
+  const templateHeading = { path: ["Analytical", "Notes"], level: 3 };
+  const s = { headingSource: "template", manualHeadingText: "Waypoints", manualHeadingLevel: 2, templatePath: "T.md", templateHeading };
+  assert.deepEqual(w.headingTarget(s), templateHeading);
+  assert.deepEqual(w.headingTarget({ ...s, headingSource: "manual" }), manual);
+  assert.deepEqual(w.headingTarget({ ...s, templateHeading: null }), manual);
+});
+
+test("templateHasPath: full path, ignoring case and level", () => {
+  const t = "# A\n### notes\n# B\n";
+  assert.ok(w.templateHasPath(t, ["A", "Notes"]));
+  assert.ok(!w.templateHasPath(t, ["Notes"]));
+  assert.ok(!w.templateHasPath(t, ["B", "Notes"]));
+});
+
+test("folderFilesFirst: template folders first, order kept, no duplicates", () => {
+  const files = ["a.md", "t/x.md", "b.md", "t/sub/y.md"].map(path => ({ path }));
+  const order = folders => w.folderFilesFirst(files, folders).map(f => f.path);
+  assert.deepEqual(order(["t", "t/sub"]), ["t/x.md", "t/sub/y.md", "a.md", "b.md"]);
+  assert.deepEqual(order([]), files.map(f => f.path));
+});

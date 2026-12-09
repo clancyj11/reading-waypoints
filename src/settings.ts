@@ -1,15 +1,10 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting, TFile } from "obsidian";
 import type ReadingWaypointsPlugin from "./main";
-import { BookMode, HeadingTarget, LocationType } from "./waypoint";
+import { NotePickerModal } from "./modals";
+import { listTemplateCandidates } from "./templates";
+import { BookMode, HeadingSettings, HeadingSource, LocationType, listHeadingTargets, pathLabel, samePath, templateHasPath } from "./waypoint";
 
-export type HeadingSource = "manual" | "template";
-
-export interface WaypointSettings {
-	headingSource: HeadingSource;
-	manualHeadingText: string;
-	manualHeadingLevel: number; // 1-3
-	templatePath: string; // "" = none chosen
-	templateHeading: HeadingTarget | null;
+export interface WaypointSettings extends HeadingSettings {
 	dateTimeFormat: string;
 	bookMode: BookMode;
 	bookValue: string;
@@ -42,14 +37,6 @@ export const DEFAULT_SETTINGS: WaypointSettings = {
 	totalPagesProperty: "total-pages",
 };
 
-/** The heading waypoints go under. Template mode without a chosen heading behaves like manual mode. */
-export function headingTarget(settings: WaypointSettings): HeadingTarget {
-	if (settings.headingSource === "template" && settings.templateHeading?.path.length) {
-		return settings.templateHeading;
-	}
-	return { path: [settings.manualHeadingText], level: settings.manualHeadingLevel };
-}
-
 const BOOK_VALUE_HELP: Record<BookMode, string> = {
 	tag: "Notes with this tag are books. Nested tags count too: books also matches books/fiction.",
 	folder: "Notes in this folder, or its subfolders, are books.",
@@ -70,19 +57,20 @@ export class WaypointSettingTab extends PluginSettingTab {
 		const { settings } = plugin;
 		containerEl.empty();
 
-		this.textSetting("Waypoint heading", "Waypoints are added under this heading. It is created if a note doesn't have it.", "manualHeadingText",
-			(v) => v.replace(/^#+\s*/, ""));
-
 		new Setting(containerEl)
-			.setName("Heading level")
-			.setDesc("Only used when the heading has to be created.")
+			.setName("Heading source")
+			.setDesc("Type the heading yourself, or choose one from your book template.")
 			.addDropdown((d) => d
-				.addOptions({ "1": "H1", "2": "H2", "3": "H3" })
-				.setValue(String(settings.manualHeadingLevel))
+				.addOptions({ manual: "Manual", template: "From book template" })
+				.setValue(settings.headingSource)
 				.onChange(async (v) => {
-					settings.manualHeadingLevel = Number(v);
+					settings.headingSource = v as HeadingSource;
 					await plugin.saveSettings();
+					this.display();
 				}));
+
+		if (settings.headingSource === "manual") this.manualHeadingSettings();
+		else this.templateHeadingSettings();
 
 		const format = new Setting(containerEl).setName("Date and time format");
 		format.descEl.appendText("Preview: ");
@@ -151,6 +139,95 @@ export class WaypointSettingTab extends PluginSettingTab {
 		this.textSetting("Current location property", "", "currentLocationProperty");
 		this.textSetting("Last read property", "", "lastReadProperty");
 		this.textSetting("Total pages property", "Read to work out progress. Never changed.", "totalPagesProperty");
+	}
+
+	private manualHeadingSettings(): void {
+		const { settings } = this.plugin;
+		this.textSetting("Waypoint heading", "Waypoints are added under this heading. It is created if a note doesn't have it.", "manualHeadingText",
+			(v) => v.replace(/^#+\s*/, ""));
+
+		new Setting(this.containerEl)
+			.setName("Heading level")
+			.setDesc("Only used when the heading has to be created.")
+			.addDropdown((d) => d
+				.addOptions({ "1": "H1", "2": "H2", "3": "H3" })
+				.setValue(String(settings.manualHeadingLevel))
+				.onChange(async (v) => {
+					settings.manualHeadingLevel = Number(v);
+					await this.plugin.saveSettings();
+				}));
+	}
+
+	private templateHeadingSettings(): void {
+		const { app, plugin } = this;
+		const { settings } = plugin;
+
+		new Setting(this.containerEl)
+			.setName("Book template note")
+			.setDesc(settings.templatePath || "No note chosen.")
+			.addButton((b) => b
+				.setButtonText(settings.templatePath ? "Change" : "Choose")
+				.onClick(() => new NotePickerModal(app, listTemplateCandidates(app), "Choose your book template…", (f) => f.path, (file) => {
+					void (async () => {
+						settings.templatePath = file.path;
+						await plugin.saveSettings();
+						this.display();
+					})();
+				}).open()));
+
+		if (!settings.templatePath) return;
+		const heading = new Setting(this.containerEl).setName("Waypoint heading");
+		void this.fillTemplateHeading(heading);
+	}
+
+	/** Reads the template afresh each time the tab is drawn, so edits to it show up here. */
+	private async fillTemplateHeading(setting: Setting): Promise<void> {
+		const { app, plugin } = this;
+		const { settings } = plugin;
+		const file = app.vault.getAbstractFileByPath(settings.templatePath);
+		const content = file instanceof TFile ? await app.vault.cachedRead(file) : null;
+		const targets = content === null ? [] : listHeadingTargets(content);
+
+		const describe = () => {
+			const stored = settings.templateHeading;
+			setting.descEl.empty();
+			setting.descEl.createDiv({
+				text: stored
+					? `Waypoints go under: ${pathLabel(stored.path)}`
+					: `Until you choose a heading, waypoints go under: ${settings.manualHeadingText}`,
+			});
+			let warning = "";
+			if (content === null) {
+				warning = "The template note can't be found.";
+			} else if (stored && !templateHasPath(content, stored.path)) {
+				warning = "This heading is no longer in the template.";
+			} else if (!targets.length) {
+				warning = "This template has no headings.";
+			} else if (!targets.some((t) => t.selectable)) {
+				warning = "None of these headings can be chosen, because each one contains a placeholder such as {{title}} or sits under a heading that does. Set the heading source to manual and type the heading instead.";
+			}
+			if (warning) setting.descEl.createDiv({ text: warning, cls: "mod-warning" });
+		};
+		describe();
+		if (!targets.length) return;
+
+		setting.addDropdown((d) => {
+			d.addOption("", "Choose a heading…");
+			d.selectEl.options[0].disabled = true;
+			targets.forEach((t, i) => {
+				d.addOption(String(i), t.label);
+				d.selectEl.options[i + 1].disabled = !t.selectable;
+			});
+			const stored = settings.templateHeading;
+			const current = stored ? targets.findIndex((t) => samePath(t.path, stored.path)) : -1;
+			d.setValue(current === -1 ? "" : String(current));
+			d.onChange(async (v) => {
+				const { path, level } = targets[Number(v)];
+				settings.templateHeading = { path, level };
+				await plugin.saveSettings();
+				describe();
+			});
+		});
 	}
 
 	/** A text field that falls back to its default when cleared. */

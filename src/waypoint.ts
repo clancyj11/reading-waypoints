@@ -125,9 +125,32 @@ export function listHeadingTargets(content: string): Array<HeadingTarget & { lab
 	return findHeadings(content.split(/\r?\n/)).map(h => ({
 		path: h.path,
 		level: h.level,
-		label: `${" ".repeat(h.level - 1)}${"#".repeat(h.level)} ${h.text}`,
+		label: `${"\u00a0\u00a0".repeat(h.level - 1)}${"#".repeat(h.level)} ${h.text}`,
 		selectable: !h.path.some(hasTemplateSyntax),
 	}));
+}
+
+/** True if the template still has a heading with this exact path (case-insensitive). */
+export function templateHasPath(content: string, path: string[]): boolean {
+	return findHeadings(content.split(/\r?\n/)).some(h => samePath(h.path, path));
+}
+
+export type HeadingSource = "manual" | "template";
+
+export interface HeadingSettings {
+	headingSource: HeadingSource;
+	manualHeadingText: string;
+	manualHeadingLevel: number; // 1-3
+	templatePath: string; // "" = none chosen
+	templateHeading: HeadingTarget | null;
+}
+
+/** The heading waypoints go under. Template mode without a chosen heading behaves like manual mode. */
+export function headingTarget(settings: HeadingSettings): HeadingTarget {
+	if (settings.headingSource === "template" && settings.templateHeading?.path.length) {
+		return settings.templateHeading;
+	}
+	return { path: [settings.manualHeadingText], level: settings.manualHeadingLevel };
 }
 
 export function pathLabel(path: string[]): string {
@@ -135,6 +158,10 @@ export function pathLabel(path: string[]): string {
 }
 
 const eqi = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export function samePath(a: string[], b: string[]): boolean {
+	return a.length === b.length && a.every((t, k) => eqi(t, b[k]));
+}
 
 interface Section {
 	heading: HeadingInfo;
@@ -164,7 +191,7 @@ function sectionFor(headings: HeadingInfo[], idx: number, lineCount: number): Se
  */
 export function resolveSection(lines: string[], path: string[], headings = findHeadings(lines)): Section | null {
 	if (!path.length) return null;
-	const full = headings.findIndex(h => h.path.length === path.length && h.path.every((t, k) => eqi(t, path[k])));
+	const full = headings.findIndex(h => samePath(h.path, path));
 	if (full !== -1) return sectionFor(headings, full, lines.length);
 	if (path.length > 1 && resolveSection(lines, path.slice(0, -1), headings)) return null;
 	const last = path[path.length - 1];
@@ -276,6 +303,12 @@ export function matchesTag(tags: string[], value: string): boolean {
 export function matchesFolder(path: string, folder: string): boolean {
 	const want = folder.trim().replace(/^\/+|\/+$/g, "");
 	return want !== "" && path.startsWith(want + "/");
+}
+
+/** Moves files in any of `folders` to the front, otherwise keeping the order. */
+export function folderFilesFirst<T extends { path: string }>(files: T[], folders: string[]): T[] {
+	const inFolder = (f: T) => folders.some(folder => matchesFolder(f.path, folder));
+	return [...files.filter(inFolder), ...files.filter(f => !inFolder(f))];
 }
 
 /** `rule` is "name" (the property exists) or "name=value" (it equals the value, or is a list containing it). */
