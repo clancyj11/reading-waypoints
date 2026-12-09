@@ -198,3 +198,14 @@ test("daysBetween and daysLabel", () => {
   assert.equal(w.daysBetween("Dec 5", "2026-12-09"), null);
   assert.deepEqual([-1, 0, 1, 4].map(w.daysLabel), ["today", "today", "yesterday", "4 days ago"]);
 });
+
+test("excluded folders: parsed one per line, matched on folder boundaries", () => {
+  const folders = w.parseFolderList(" /Templates/ \r\n\n  Archive/Old books\n/\n");
+  assert.deepEqual(folders, ["Templates", "Archive/Old books"]);
+  assert.deepEqual(w.parseFolderList(""), []);
+  assert.ok(w.inAnyFolder("Templates/x.md", folders));
+  assert.ok(w.inAnyFolder("Archive/Old books/sub/x.md", folders));
+  assert.ok(!w.inAnyFolder("Templates2/x.md", folders));
+  assert.ok(!w.inAnyFolder("Archive/x.md", folders));
+  assert.ok(!w.inAnyFolder("Templates/x.md", []));
+});

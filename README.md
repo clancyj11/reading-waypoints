@@ -17,7 +17,8 @@ The plugin needs to know which notes are books. By default, that's every note
 tagged `#book`. In settings you can change the tag, or use a folder or a
 property instead. Nested tags count: `books` also matches `books/fiction`.
 
-Notes in your template folder are never treated as books.
+Notes in your template folder are never treated as books. To skip other folders
+too, list them under **Excluded folders** in settings, one per line.
 
 ## Add a waypoint
 

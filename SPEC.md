@@ -63,7 +63,7 @@ Origin: grew out of a broader idea for an Adler-style reading companion. That wa
 ## Book identification (configurable)
 Mode: **tag** (default, e.g. `book`, matching nested tags like `books/non-fiction` if the value is `books`), **folder** (path prefix) or **frontmatter property** (property exists, or equals a value).
 
-Notes in a template folder (core Templates or Templater), and the chosen book template note, are never treated as books.
+Notes in a template folder (core Templates or Templater), and the chosen book template note, are never treated as books. Neither are notes in the **excluded folders** set by the user. These are matched on folder boundaries: `Templates` excludes `Templates/x.md` but not `Templates2/x.md`.
 
 ## Location types
 `page` (default), `percent`, `location` (Kindle), `chapter`. Set per book through a frontmatter property (default name `location-type`). Accepted aliases: paper/print/pdf → page; kindle/loc → location; % → percent; ch → chapter. Falls back to the default type in settings.
@@ -94,6 +94,7 @@ Progress:
 | Datetime format | `YYYY-MM-DD HH:mm` |
 | Book identification mode | tag |
 | Book identification value | `book` |
+| Excluded folders | none (one folder path per line) |
 | Status property / reading value | `status` / `reading` |
 | Location-type property | `location-type` |
 | Default location type | page |

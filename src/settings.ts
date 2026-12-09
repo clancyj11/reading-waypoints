@@ -2,12 +2,13 @@ import { App, PluginSettingTab, Setting, TFile } from "obsidian";
 import type ReadingWaypointsPlugin from "./main";
 import { NotePickerModal } from "./modals";
 import { listTemplateCandidates } from "./templates";
-import { BookMode, HeadingSettings, HeadingSource, LocationType, listHeadingTargets, pathLabel, samePath, templateHasPath } from "./waypoint";
+import { BookMode, HeadingSettings, HeadingSource, LocationType, listHeadingTargets, parseFolderList, pathLabel, samePath, templateHasPath } from "./waypoint";
 
 export interface WaypointSettings extends HeadingSettings {
 	dateTimeFormat: string;
 	bookMode: BookMode;
 	bookValue: string;
+	excludedFolders: string[];
 	statusProperty: string;
 	readingValue: string;
 	locationTypeProperty: string;
@@ -27,6 +28,7 @@ export const DEFAULT_SETTINGS: WaypointSettings = {
 	dateTimeFormat: "YYYY-MM-DD HH:mm",
 	bookMode: "tag",
 	bookValue: "book",
+	excludedFolders: [],
 	statusProperty: "status",
 	readingValue: "reading",
 	locationTypeProperty: "location-type",
@@ -107,6 +109,20 @@ export class WaypointSettingTab extends PluginSettingTab {
 					settings.bookValue = v.trim();
 					await plugin.saveSettings();
 				}));
+
+		new Setting(containerEl)
+			.setName("Excluded folders")
+			.setDesc("Notes in these folders, or their subfolders, are never books. Enter one folder path per line. Your template folder (from Templates or Templater) and your chosen book template are always excluded.")
+			.addTextArea((t) => {
+				t.inputEl.rows = 4;
+				t
+					.setPlaceholder("Archive\nReference/Reviews")
+					.setValue(settings.excludedFolders.join("\n"))
+					.onChange(async (v) => {
+						settings.excludedFolders = parseFolderList(v);
+						await plugin.saveSettings();
+					});
+			});
 
 		this.textSetting("Status property", "Holds a book's reading status.", "statusProperty");
 		this.textSetting("Reading value", "The status of a book you are currently reading.", "readingValue");
