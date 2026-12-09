@@ -1,8 +1,8 @@
-import { App, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
+import { App, PluginSettingTab, Setting, SettingDefinition, SettingDefinitionItem, TFile, normalizePath, requireApiVersion } from "obsidian";
 import type ReadingWaypointsPlugin from "./main";
 import { NotePickerModal } from "./modals";
 import { listTemplateCandidates } from "./templates";
-import { BookMode, HeadingSettings, HeadingSource, LocationType, listHeadingTargets, parseFolderList, pathLabel, samePath, templateHasPath } from "./waypoint";
+import { BookMode, HeadingSettings, LocationType, listHeadingTargets, parseFolderList, pathLabel, samePath, templateHasPath } from "./waypoint";
 
 export interface WaypointSettings extends HeadingSettings {
 	dateTimeFormat: string;
@@ -43,158 +43,234 @@ const BOOK_VALUE_HELP: Record<BookMode, string> = {
 	property: "Notes with this property are books. To require a value, write it as property=value, for example type=book.",
 };
 
+type Key = keyof WaypointSettings;
 type TextKey = {
-	[K in keyof WaypointSettings]: WaypointSettings[K] extends string ? (string extends WaypointSettings[K] ? K : never) : never;
-}[keyof WaypointSettings];
+	[K in Key]: WaypointSettings[K] extends string ? (string extends WaypointSettings[K] ? K : never) : never;
+}[Key];
+type Row = SettingDefinition<Key>;
 
+interface Section {
+	heading?: string;
+	rows: Row[];
+}
+
+/** Changing these alters what other rows show, so the tab has to be redrawn. */
+const REDRAW_KEYS: string[] = ["headingSource", "bookMode"] satisfies Key[];
+
+/**
+ * The settings are described once, in sections(). Obsidian 1.13 and later draws them from
+ * getSettingDefinitions(), which also puts them in settings search. Older versions call
+ * display(), which draws the same rows.
+ */
 export class WaypointSettingTab extends PluginSettingTab {
 	constructor(app: App, private plugin: ReadingWaypointsPlugin) {
 		super(app, plugin);
 	}
 
+	private sections(): Section[] {
+		const { settings } = this.plugin;
+		const manual = () => settings.headingSource === "manual";
+		return [
+			{
+				rows: [
+					{
+						name: "Heading source",
+						desc: "Type the heading yourself, or choose one from your book template.",
+						control: { type: "dropdown", key: "headingSource", options: { manual: "Manual", template: "From book template" } },
+					},
+					{
+						...this.textRow("Waypoint heading", "Waypoints are added under this heading. It is created if a note doesn't have it.", "manualHeadingText"),
+						visible: manual,
+					},
+					{
+						name: "Heading level",
+						desc: "Only used when the heading has to be created.",
+						control: { type: "dropdown", key: "manualHeadingLevel", options: { "1": "H1", "2": "H2", "3": "H3" } },
+						visible: manual,
+					},
+					{
+						name: "Book template note",
+						desc: settings.templatePath || "No note chosen.",
+						visible: () => !manual(),
+						render: (setting) => this.drawTemplateNote(setting),
+					},
+					{
+						name: "Waypoint heading from template",
+						visible: () => !manual() && settings.templatePath !== "",
+						render: (setting) => void this.drawTemplateHeading(setting),
+					},
+					{
+						name: "Date and time format",
+						render: (setting) => this.drawDateTimeFormat(setting),
+					},
+				],
+			},
+			{
+				heading: "Books",
+				rows: [
+					{
+						name: "Identify books by",
+						control: { type: "dropdown", key: "bookMode", options: { tag: "Tag", folder: "Folder", property: "Property" } },
+					},
+					{
+						name: { tag: "Book tag", folder: "Book folder", property: "Book property" }[settings.bookMode],
+						desc: BOOK_VALUE_HELP[settings.bookMode],
+						control: { type: "text", key: "bookValue" },
+					},
+					{
+						name: "Excluded folders",
+						desc: "Notes in these folders, or their subfolders, are never books. Enter one folder path per line. Your template folder (from Templates or Templater) and your chosen book template are always excluded.",
+						control: { type: "textarea", key: "excludedFolders", rows: 4, placeholder: "Archive\nReference/Reviews" },
+					},
+					{
+						name: "Default location type",
+						desc: "Used when a book doesn't set its own.",
+						control: {
+							type: "dropdown",
+							key: "defaultLocationType",
+							options: { page: "Page", percent: "Percent", location: "Location (Kindle)", chapter: "Chapter" },
+						},
+					},
+					this.textRow("Location type property", "Set this in a book note to page, percent, location or chapter.", "locationTypeProperty"),
+				],
+			},
+			{
+				heading: "Progress properties",
+				rows: [
+					{
+						name: "Update properties",
+						desc: "Save the current location and the date in the book note with each waypoint.",
+						control: { type: "toggle", key: "updateFrontmatter" },
+					},
+					this.textRow("Current location property", "", "currentLocationProperty"),
+					this.textRow("Last read property", "Books with a date here are listed in the currently reading panel.", "lastReadProperty"),
+					this.textRow("Finished property", "Books where this is checked are left out of the panel. Never changed.", "finishedProperty"),
+					this.textRow("Total pages property", "Read to work out progress. Never changed.", "totalPagesProperty"),
+				],
+			},
+		];
+	}
+
+	/** A text field that shows its default when cleared. */
+	private textRow(name: string, desc: string, key: TextKey): Row {
+		return { name, desc, control: { type: "text", key, placeholder: DEFAULT_SETTINGS[key] } };
+	}
+
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return this.sections().flatMap(({ heading, rows }): SettingDefinitionItem[] =>
+			heading ? [{ type: "group", heading, items: rows }] : rows);
+	}
+
+	getControlValue(key: string): unknown {
+		return this.readValue(key);
+	}
+
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		await this.writeValue(key, value);
+	}
+
+	/** A setting as its control shows it. */
+	private readValue(key: string): unknown {
+		const { settings } = this.plugin;
+		if (key === "manualHeadingLevel") return String(settings.manualHeadingLevel);
+		if (key === "excludedFolders") return settings.excludedFolders.join("\n");
+		return settings[key as Key];
+	}
+
+	/** Saves what a control holds, cleaned up. */
+	private async writeValue(key: string, value: unknown): Promise<void> {
+		const { settings } = this.plugin;
+		if (key === "manualHeadingLevel") {
+			settings.manualHeadingLevel = Number(value);
+		} else if (key === "excludedFolders") {
+			settings.excludedFolders = parseFolderList(String(value)).map((f) => normalizePath(f));
+		} else if (key === "bookValue") {
+			// No fallback to the default: an empty value means "no books", not "tag is book".
+			settings.bookValue = String(value).trim();
+		} else if (typeof value === "string") {
+			const text = key === "manualHeadingText" ? value.trim().replace(/^#+\s*/, "") : value.trim();
+			Object.assign(settings, { [key]: text || DEFAULT_SETTINGS[key as Key] });
+		} else {
+			Object.assign(settings, { [key]: value });
+		}
+		await this.plugin.saveSettings();
+		if (REDRAW_KEYS.includes(key)) this.redraw();
+	}
+
+	private redraw(): void {
+		if (requireApiVersion("1.13.0")) this.update();
+		else this.drawAll();
+	}
+
+	/** Only called by Obsidian before 1.13. */
 	display(): void {
-		const { containerEl, plugin } = this;
-		const { settings } = plugin;
+		this.drawAll();
+	}
+
+	private drawAll(): void {
+		const { containerEl } = this;
 		containerEl.empty();
+		for (const { heading, rows } of this.sections()) {
+			if (heading) new Setting(containerEl).setName(heading).setHeading();
+			for (const row of rows) {
+				if (typeof row.visible === "function" && !row.visible()) continue;
+				this.drawRow(new Setting(containerEl).setName(row.name).setDesc(row.desc ?? ""), row);
+			}
+		}
+	}
 
-		new Setting(containerEl)
-			.setName("Heading source")
-			.setDesc("Type the heading yourself, or choose one from your book template.")
-			.addDropdown((d) => d
-				.addOptions({ manual: "Manual", template: "From book template" })
-				.setValue(settings.headingSource)
-				.onChange(async (v) => {
-					settings.headingSource = v as HeadingSource;
-					await plugin.saveSettings();
-					this.display();
-				}));
+	private drawRow(setting: Setting, row: Row): void {
+		if (row.render) {
+			// The second argument is a class that older versions don't have. The rows here don't use it.
+			row.render(setting, undefined as never);
+			return;
+		}
+		const { control } = row;
+		if (!control) return;
+		const value = this.readValue(control.key);
+		const save = (v: unknown) => this.writeValue(control.key, v);
+		switch (control.type) {
+			case "toggle":
+				setting.addToggle((t) => t.setValue(value === true).onChange(save));
+				break;
+			case "dropdown":
+				setting.addDropdown((d) => d.addOptions(control.options).setValue(String(value)).onChange(save));
+				break;
+			case "text":
+				setting.addText((t) => t.setPlaceholder(control.placeholder ?? "").setValue(String(value)).onChange(save));
+				break;
+			case "textarea":
+				setting.addTextArea((t) => {
+					t.inputEl.rows = control.rows ?? 4;
+					t.setPlaceholder(control.placeholder ?? "").setValue(String(value)).onChange(save);
+				});
+				break;
+		}
+	}
 
-		if (settings.headingSource === "manual") this.manualHeadingSettings();
-		else this.templateHeadingSettings();
-
-		const format = new Setting(containerEl).setName("Date and time format");
-		format.descEl.appendText("Preview: ");
-		const sample = format.descEl.createEl("b");
-		format.addMomentFormat((m) => m
+	private drawDateTimeFormat(setting: Setting): void {
+		setting.descEl.empty();
+		setting.descEl.appendText("Preview: ");
+		const sample = setting.descEl.createEl("b");
+		setting.addMomentFormat((m) => m
 			.setDefaultFormat(DEFAULT_SETTINGS.dateTimeFormat)
 			.setSampleEl(sample)
-			.setValue(settings.dateTimeFormat)
-			.onChange(async (v) => {
-				settings.dateTimeFormat = v.trim() || DEFAULT_SETTINGS.dateTimeFormat;
-				await plugin.saveSettings();
-			}));
-
-		new Setting(containerEl).setName("Books").setHeading();
-
-		new Setting(containerEl)
-			.setName("Identify books by")
-			.addDropdown((d) => d
-				.addOptions({ tag: "Tag", folder: "Folder", property: "Property" })
-				.setValue(settings.bookMode)
-				.onChange(async (v) => {
-					settings.bookMode = v as BookMode;
-					await plugin.saveSettings();
-					this.display(); // the help text below depends on the mode
-				}));
-
-		// No fallback to the default here: an empty value means "no books", not "tag is book".
-		new Setting(containerEl)
-			.setName({ tag: "Book tag", folder: "Book folder", property: "Book property" }[settings.bookMode])
-			.setDesc(BOOK_VALUE_HELP[settings.bookMode])
-			.addText((t) => t
-				.setValue(settings.bookValue)
-				.onChange(async (v) => {
-					settings.bookValue = v.trim();
-					await plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName("Excluded folders")
-			.setDesc("Notes in these folders, or their subfolders, are never books. Enter one folder path per line. Your template folder (from Templates or Templater) and your chosen book template are always excluded.")
-			.addTextArea((t) => {
-				t.inputEl.rows = 4;
-				t
-					.setPlaceholder("Archive\nReference/Reviews")
-					.setValue(settings.excludedFolders.join("\n"))
-					.onChange(async (v) => {
-						settings.excludedFolders = parseFolderList(v).map((f) => normalizePath(f));
-						await plugin.saveSettings();
-					});
-			});
-
-
-		new Setting(containerEl)
-			.setName("Default location type")
-			.setDesc("Used when a book doesn't set its own.")
-			.addDropdown((d) => d
-				.addOptions({ page: "Page", percent: "Percent", location: "Location (Kindle)", chapter: "Chapter" })
-				.setValue(settings.defaultLocationType)
-				.onChange(async (v) => {
-					settings.defaultLocationType = v as LocationType;
-					await plugin.saveSettings();
-				}));
-
-		this.textSetting("Location type property", "Set this in a book note to page, percent, location or chapter.", "locationTypeProperty");
-
-		new Setting(containerEl).setName("Progress properties").setHeading();
-
-		new Setting(containerEl)
-			.setName("Update properties")
-			.setDesc("Save the current location and the date in the book note with each waypoint.")
-			.addToggle((t) => t
-				.setValue(settings.updateFrontmatter)
-				.onChange(async (v) => {
-					settings.updateFrontmatter = v;
-					await plugin.saveSettings();
-				}));
-
-		this.textSetting("Current location property", "", "currentLocationProperty");
-		this.textSetting("Last read property", "Books with a date here are listed in the currently reading panel.", "lastReadProperty");
-		this.textSetting("Finished property", "Books where this is checked are left out of the panel. Never changed.", "finishedProperty");
-		this.textSetting("Total pages property", "Read to work out progress. Never changed.", "totalPagesProperty");
+			.setValue(this.plugin.settings.dateTimeFormat)
+			.onChange((v) => this.writeValue("dateTimeFormat", v)));
 	}
 
-	private manualHeadingSettings(): void {
-		const { settings } = this.plugin;
-		this.textSetting("Waypoint heading", "Waypoints are added under this heading. It is created if a note doesn't have it.", "manualHeadingText",
-			(v) => v.replace(/^#+\s*/, ""));
-
-		new Setting(this.containerEl)
-			.setName("Heading level")
-			.setDesc("Only used when the heading has to be created.")
-			.addDropdown((d) => d
-				.addOptions({ "1": "H1", "2": "H2", "3": "H3" })
-				.setValue(String(settings.manualHeadingLevel))
-				.onChange(async (v) => {
-					settings.manualHeadingLevel = Number(v);
-					await this.plugin.saveSettings();
-				}));
-	}
-
-	private templateHeadingSettings(): void {
+	private drawTemplateNote(setting: Setting): void {
 		const { app, plugin } = this;
-		const { settings } = plugin;
-
-		new Setting(this.containerEl)
-			.setName("Book template note")
-			.setDesc(settings.templatePath || "No note chosen.")
-			.addButton((b) => b
-				.setButtonText(settings.templatePath ? "Change" : "Choose")
-				.onClick(() => new NotePickerModal(app, listTemplateCandidates(app), "Choose your book template…", (f) => f.path, (file) => {
-					void (async () => {
-						settings.templatePath = file.path;
-						await plugin.saveSettings();
-						this.display();
-					})();
-				}).open()));
-
-		if (!settings.templatePath) return;
-		const heading = new Setting(this.containerEl).setName("Waypoint heading");
-		void this.fillTemplateHeading(heading);
+		setting.addButton((b) => b
+			.setButtonText(plugin.settings.templatePath ? "Change" : "Choose")
+			.onClick(() => new NotePickerModal(app, listTemplateCandidates(app), "Choose your book template…", (f) => f.path, (file) => {
+				plugin.settings.templatePath = file.path;
+				void plugin.saveSettings().then(() => this.redraw());
+			}).open()));
 	}
 
 	/** Reads the template afresh each time the tab is drawn, so edits to it show up here. */
-	private async fillTemplateHeading(setting: Setting): Promise<void> {
+	private async drawTemplateHeading(setting: Setting): Promise<void> {
 		const { app, plugin } = this;
 		const { settings } = plugin;
 		const file = app.vault.getAbstractFileByPath(settings.templatePath);
@@ -241,19 +317,5 @@ export class WaypointSettingTab extends PluginSettingTab {
 				describe();
 			});
 		});
-	}
-
-	/** A text field that falls back to its default when cleared. */
-	private textSetting(name: string, desc: string, key: TextKey, clean: (v: string) => string = (v) => v): void {
-		new Setting(this.containerEl)
-			.setName(name)
-			.setDesc(desc)
-			.addText((t) => t
-				.setPlaceholder(DEFAULT_SETTINGS[key])
-				.setValue(this.plugin.settings[key])
-				.onChange(async (v) => {
-					this.plugin.settings[key] = clean(v.trim()).trim() || DEFAULT_SETTINGS[key];
-					await this.plugin.saveSettings();
-				}));
 	}
 }

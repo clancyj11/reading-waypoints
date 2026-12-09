@@ -9,7 +9,7 @@ Works the same for paper books and ebooks.
 Copy `main.js`, `manifest.json`, and `styles.css` into
 `<your-vault>/.obsidian/plugins/reading-waypoints/`, then enable
 **Reading Waypoints** under Settings → Community plugins. Requires Obsidian
-1.4.4 or later.
+1.7.2 or later.
 
 ## Set up your books
 
@@ -86,5 +86,5 @@ npm test        # run the test suite
 ```
 
 Releases are built by CI: push a tag matching the version in `manifest.json`
-(e.g. `0.1.0`) and the release workflow publishes `main.js`, `manifest.json`
+(e.g. `0.1.1`) and the release workflow publishes `main.js`, `manifest.json`
 and `styles.css`.

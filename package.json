@@ -1,6 +1,6 @@
 {
   "name": "reading-waypoints",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Quickly add waypoint notes that track your progress through a book.",
   "main": "main.js",
   "scripts": {

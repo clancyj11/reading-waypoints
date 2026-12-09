@@ -1,8 +1,8 @@
 {
   "id": "reading-waypoints",
   "name": "Reading Waypoints",
-  "version": "0.1.0",
-  "minAppVersion": "1.4.4",
+  "version": "0.1.1",
+  "minAppVersion": "1.7.2",
   "description": "Quickly add waypoint notes that track your progress through a book.",
   "author": "Joey Clancy",
   "authorUrl": "https://github.com/clancyj11",
