@@ -286,6 +286,11 @@ export function lastLocation(content: string, target: HeadingTarget): string {
 	return "";
 }
 
+/** A frontmatter value as text. Lists, objects and empty values give "". */
+export function textValue(value: unknown): string {
+	return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+
 /** Parses a numeric location for progress tracking; null if not numeric. */
 export function numericLocation(raw: string): number | null {
 	const m = raw.trim().replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
@@ -294,10 +299,10 @@ export function numericLocation(raw: string): number | null {
 
 export function progressFraction(type: LocationType, current: unknown, total: unknown): number | null {
 	if (type === "chapter") return null;
-	const cur = typeof current === "number" ? current : numericLocation(String(current ?? ""));
+	const cur = typeof current === "number" ? current : numericLocation(textValue(current));
 	if (cur === null) return null;
 	if (type === "percent") return Math.min(Math.max(cur / 100, 0), 1);
-	const tot = typeof total === "number" ? total : numericLocation(String(total ?? ""));
+	const tot = typeof total === "number" ? total : numericLocation(textValue(total));
 	if (!tot || tot <= 0) return null;
 	return Math.min(Math.max(cur / tot, 0), 1);
 }

@@ -1,4 +1,4 @@
-import { App, TFile, getAllTags } from "obsidian";
+import { App, TFile, getAllTags, normalizePath } from "obsidian";
 import { WaypointSettings } from "./settings";
 import { isTemplate } from "./templates";
 import { LocationType, dateValue, inAnyFolder, isCurrentlyReading, matchesFolder, matchesProperty, matchesTag, normaliseLocationType } from "./waypoint";
@@ -13,7 +13,7 @@ export function isBook(app: App, file: TFile, settings: WaypointSettings): boole
 	if (isTemplate(app, file, settings.templatePath)) return false;
 	switch (settings.bookMode) {
 		case "folder":
-			return matchesFolder(file.path, settings.bookValue);
+			return matchesFolder(file.path, normalizePath(settings.bookValue));
 		case "property":
 			return matchesProperty(frontmatterOf(app, file), settings.bookValue);
 		case "tag": {

@@ -3,7 +3,7 @@ import { bookLocationType, frontmatterOf, isBook, listBooks } from "./books";
 import { NotePickerModal, WaypointModal } from "./modals";
 import { PANEL_VIEW_TYPE, ReadingPanel } from "./panel";
 import { DEFAULT_SETTINGS, WaypointSettingTab, WaypointSettings } from "./settings";
-import { LocationType, formatLocation, headingTarget, insertWaypoint, lastLocation, locationValue, renderWaypoint } from "./waypoint";
+import { LocationType, formatLocation, headingTarget, insertWaypoint, lastLocation, locationValue, renderWaypoint, textValue } from "./waypoint";
 
 declare global {
 	interface Window {
@@ -96,7 +96,7 @@ export default class ReadingWaypointsPlugin extends Plugin {
 			title: book.basename,
 			locationType: type,
 			// The note's own list is the record; the property may be stale or switched off.
-			lastLocation: lastLocation(content, headingTarget(this.settings)) || formatLocation(type, String(stored ?? "")),
+			lastLocation: lastLocation(content, headingTarget(this.settings)) || formatLocation(type, textValue(stored)),
 			onSubmit: (location, note) => this.saveWaypoint(book, type, location, note),
 		}).open();
 	}

@@ -226,3 +226,7 @@ test("isCurrentlyReading: has a last-read date and isn't finished", () => {
   for (const last of [null, "", "soon", undefined]) assert.ok(!reading({ last, completed: false }), String(last));
   assert.ok(!reading({ "last-read": "2026-12-05" }));
 });
+
+test("textValue: text and numbers only", () => {
+  assert.deepEqual(["xii", 142, null, undefined, {}, ["a"]].map(w.textValue), ["xii", "142", "", "", "", ""]);
+});

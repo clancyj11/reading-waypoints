@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting, TFile } from "obsidian";
+import { App, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
 import type ReadingWaypointsPlugin from "./main";
 import { NotePickerModal } from "./modals";
 import { listTemplateCandidates } from "./templates";
@@ -117,7 +117,7 @@ export class WaypointSettingTab extends PluginSettingTab {
 					.setPlaceholder("Archive\nReference/Reviews")
 					.setValue(settings.excludedFolders.join("\n"))
 					.onChange(async (v) => {
-						settings.excludedFolders = parseFolderList(v);
+						settings.excludedFolders = parseFolderList(v).map((f) => normalizePath(f));
 						await plugin.saveSettings();
 					});
 			});
