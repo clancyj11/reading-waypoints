@@ -9,14 +9,11 @@ export interface WaypointSettings extends HeadingSettings {
 	bookMode: BookMode;
 	bookValue: string;
 	excludedFolders: string[];
-	statusProperty: string;
-	readingValue: string;
 	locationTypeProperty: string;
 	defaultLocationType: LocationType;
 	updateFrontmatter: boolean;
 	currentLocationProperty: string;
 	lastReadProperty: string;
-	totalPagesProperty: string;
 }
 
 export const DEFAULT_SETTINGS: WaypointSettings = {
@@ -29,14 +26,11 @@ export const DEFAULT_SETTINGS: WaypointSettings = {
 	bookMode: "tag",
 	bookValue: "book",
 	excludedFolders: [],
-	statusProperty: "status",
-	readingValue: "reading",
 	locationTypeProperty: "location-type",
 	defaultLocationType: "page",
 	updateFrontmatter: true,
 	currentLocationProperty: "current-location",
 	lastReadProperty: "last-read",
-	totalPagesProperty: "total-pages",
 };
 
 const BOOK_VALUE_HELP: Record<BookMode, string> = {
@@ -124,8 +118,6 @@ export class WaypointSettingTab extends PluginSettingTab {
 					});
 			});
 
-		this.textSetting("Status property", "Holds a book's reading status.", "statusProperty");
-		this.textSetting("Reading value", "The status of a book you are currently reading.", "readingValue");
 
 		new Setting(containerEl)
 			.setName("Default location type")
@@ -140,7 +132,7 @@ export class WaypointSettingTab extends PluginSettingTab {
 
 		this.textSetting("Location type property", "Set this in a book note to page, percent, location or chapter.", "locationTypeProperty");
 
-		new Setting(containerEl).setName("Progress properties").setHeading();
+		new Setting(containerEl).setName("Note properties").setHeading();
 
 		new Setting(containerEl)
 			.setName("Update properties")
@@ -154,7 +146,6 @@ export class WaypointSettingTab extends PluginSettingTab {
 
 		this.textSetting("Current location property", "", "currentLocationProperty");
 		this.textSetting("Last read property", "", "lastReadProperty");
-		this.textSetting("Total pages property", "Read to work out progress. Never changed.", "totalPagesProperty");
 	}
 
 	private manualHeadingSettings(): void {

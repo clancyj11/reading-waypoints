@@ -258,22 +258,6 @@ export function insertWaypoint(content: string, block: string, target: HeadingTa
 	return [...prefix, newHeading, "", ...blockLines, ""].join(eol);
 }
 
-/** Returns the most recent waypoint (last entry) in the target section, for display. */
-export function lastWaypoint(content: string, target: HeadingTarget): { dateTime: string; detail: string } | null {
-	const lines = content.split(/\r?\n/);
-	const section = resolveSection(lines, target.path);
-	if (!section) return null;
-	let result: { dateTime: string; detail: string } | null = null;
-	for (let i = section.heading.line + 1; i < section.ownEnd; i++) {
-		const top = lines[i].match(/^[-*+]\s+(.*)$/);
-		if (top) {
-			const child = lines[i + 1]?.match(/^\s+[-*+]\s+(.*)$/);
-			result = { dateTime: top[1].trim(), detail: child ? child[1].trim() : "" };
-		}
-	}
-	return result;
-}
-
 /** Returns the newest location in the target section, e.g. "p. 142", skipping entries without one. "" if none. */
 export function lastLocation(content: string, target: HeadingTarget): string {
 	const lines = content.split(/\r?\n/);
@@ -284,38 +268,6 @@ export function lastLocation(content: string, target: HeadingTarget): string {
 		if (m) return m[1].trim();
 	}
 	return "";
-}
-
-/** Parses a numeric location for progress tracking; null if not numeric. */
-export function numericLocation(raw: string): number | null {
-	const m = raw.trim().replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
-	return m ? Number(m[1]) : null;
-}
-
-export function progressFraction(type: LocationType, current: unknown, total: unknown): number | null {
-	if (type === "chapter") return null;
-	const cur = typeof current === "number" ? current : numericLocation(String(current ?? ""));
-	if (cur === null) return null;
-	if (type === "percent") return Math.min(Math.max(cur / 100, 0), 1);
-	const tot = typeof total === "number" ? total : numericLocation(String(total ?? ""));
-	if (!tot || tot <= 0) return null;
-	return Math.min(Math.max(cur / tot, 0), 1);
-}
-
-/** Whole days from one date to another, both starting "YYYY-MM-DD". Null if either isn't a date. */
-export function daysBetween(from: string, to: string): number | null {
-	const day = (s: string) => {
-		const m = s.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?!\d)/);
-		return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
-	};
-	const a = day(from);
-	const b = day(to);
-	return a === null || b === null ? null : b - a;
-}
-
-export function daysLabel(days: number): string {
-	if (days <= 0) return "today";
-	return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
 export type BookMode = "tag" | "folder" | "property";

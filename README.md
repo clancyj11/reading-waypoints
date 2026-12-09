@@ -1,8 +1,7 @@
 # Reading Waypoints
 
 Log where you are in a book, when, and a short thought, straight into the
-book's own note in Obsidian. Then see every book you're reading in one panel.
-Works the same for paper books and ebooks.
+book's own note in Obsidian. Works the same for paper books and ebooks.
 
 ## Install
 
@@ -52,26 +51,16 @@ doesn't have one. To use another heading, set **Heading source** in settings:
   Headings containing a placeholder, such as `# {{title}}`, can't be chosen,
   but the headings under them can.
 
-## Currently reading panel
-
-Run **Open currently reading panel** to list the books whose `status` property
-is `reading`. Each book shows its progress, last waypoint and when you last
-read it. Click the title to open the note, or **+** to add a waypoint.
-
 ## Properties
 
 | Property | Example | Used for |
 |----------|---------|----------|
-| `status` | `reading` | Shows the book in the panel |
 | `location-type` | `percent` | `page` (default), `percent`, `location` (Kindle) or `chapter` |
-| `total-pages` | `336` | Works out progress for pages and Kindle locations |
-| `total-location` | `5120` | Used instead of `total-pages` for Kindle locations, if present |
 | `current-location` | `142` | Set with each waypoint that has a location |
 | `last-read` | `2026-12-09` | Set with each waypoint |
 
-You can rename all of these except `total-location` in settings. To stop the
-plugin changing properties, turn off **Update properties**. Books tracked by
-chapter don't show a progress bar.
+You can rename these in settings. To stop the plugin changing properties, turn
+off **Update properties**.
 
 ## Development
 

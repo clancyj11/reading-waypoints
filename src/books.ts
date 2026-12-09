@@ -23,17 +23,11 @@ export function isBook(app: App, file: TFile, settings: WaypointSettings): boole
 	}
 }
 
-export function isReading(app: App, file: TFile, settings: WaypointSettings): boolean {
-	return matchesProperty(frontmatterOf(app, file), `${settings.statusProperty}=${settings.readingValue}`);
-}
-
-/** All book notes: those being read first, then most recently edited first. */
+/** All book notes, most recently edited first. */
 export function listBooks(app: App, settings: WaypointSettings): TFile[] {
 	return app.vault.getMarkdownFiles()
 		.filter((file) => isBook(app, file, settings))
-		.map((file) => ({ file, reading: isReading(app, file, settings) }))
-		.sort((a, b) => Number(b.reading) - Number(a.reading) || b.file.stat.mtime - a.file.stat.mtime)
-		.map(({ file }) => file);
+		.sort((a, b) => b.stat.mtime - a.stat.mtime);
 }
 
 export function bookLocationType(app: App, file: TFile, settings: WaypointSettings): LocationType {

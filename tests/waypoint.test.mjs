@@ -113,17 +113,6 @@ test("two headings with the name: one is added at the end, then reused", () => {
   assert.equal(w.insertWaypoint(once, block, t), src + "\n## Scratchpad\n\n" + B + "\n" + B + "\n");
 });
 
-test("lastWaypoint reads newest entry", () => {
-  const src = "## Waypoints\n- a\n\t- p. 1: one\n- b\n\t- p. 9: two\n";
-  assert.deepEqual(w.lastWaypoint(src, { path: ["Waypoints"], level: 2 }), { dateTime: "b", detail: "p. 9: two" });
-});
-
-test("progress", () => {
-  assert.equal(w.progressFraction("page", 50, 200), 0.25);
-  assert.equal(w.progressFraction("percent", "42", null), 0.42);
-  assert.equal(w.progressFraction("chapter", 3, 10), null);
-});
-
 test("locationValue: numbers become numbers, other text is kept", () => {
   assert.equal(w.locationValue("p. 142"), 142);
   assert.equal(w.locationValue("42.5%"), 42.5);
@@ -189,14 +178,6 @@ test("isTemplatePath: template folders and the chosen template note", () => {
   assert.ok(w.isTemplatePath("My book template.md", [], "My book template.md"));
   assert.ok(!w.isTemplatePath("bins/templates-old/book.md", ["bins/templates"], ""));
   assert.ok(!w.isTemplatePath("Book.md", [], ""));
-});
-
-test("daysBetween and daysLabel", () => {
-  assert.equal(w.daysBetween("2026-12-05", "2026-12-09"), 4);
-  assert.equal(w.daysBetween("2026-02-28T23:59", "2026-03-01"), 1);
-  assert.equal(w.daysBetween("", "2026-12-09"), null);
-  assert.equal(w.daysBetween("Dec 5", "2026-12-09"), null);
-  assert.deepEqual([-1, 0, 1, 4].map(w.daysLabel), ["today", "today", "yesterday", "4 days ago"]);
 });
 
 test("excluded folders: parsed one per line, matched on folder boundaries", () => {
