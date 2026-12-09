@@ -87,7 +87,30 @@ test("CRLF preserved", () => {
 
 test("template listing flags placeholder headings", () => {
   const t = w.listHeadingTargets("# {{title}}\n## Waypoints\n# Notes\n");
-  assert.deepEqual(t.map(x => [x.path.join(">"), x.selectable]), [["{{title}}", false], ["{{title}}>Waypoints", false], ["Notes", true]]);
+  assert.deepEqual(t.map(x => [x.path.join(">"), x.selectable]), [["{{title}}", false], ["Waypoints", true], ["Notes", true]]);
+});
+
+test("template listing: headings under a title placeholder are selectable", () => {
+  const t = w.listHeadingTargets("# {{title}}\n\n## Scratchpad\n\n## Related Notes\n").filter(x => x.selectable);
+  assert.deepEqual(t.map(x => [x.path, x.level]), [[["Scratchpad"], 2], [["Related Notes"], 2]]);
+  const nested = w.listHeadingTargets("# <% tp.file.title %>\n## Analytical\n### Notes\n");
+  assert.deepEqual(nested[2].path, ["Analytical", "Notes"]);
+});
+
+test("path chosen under a placeholder is found under the real title, every time", () => {
+  const src = "# My Book\n## Inspectional\n### Notes\n## Analytical\n### Notes\n";
+  const t = { path: ["Analytical", "Notes"], level: 3 };
+  const once = w.insertWaypoint(src, block, t);
+  assert.equal(once, src + "\n" + B + "\n");
+  assert.equal(w.insertWaypoint(once, block, t), src + "\n" + B + "\n" + B + "\n");
+});
+
+test("two headings with the name: one is added at the end, then reused", () => {
+  const src = "# My Book\n## Scratchpad\n## Part\n### Scratchpad\n";
+  const t = { path: ["Scratchpad"], level: 2 };
+  const once = w.insertWaypoint(src, block, t);
+  assert.equal(once, src + "\n## Scratchpad\n\n" + B + "\n");
+  assert.equal(w.insertWaypoint(once, block, t), src + "\n## Scratchpad\n\n" + B + "\n" + B + "\n");
 });
 
 test("lastWaypoint reads newest entry", () => {

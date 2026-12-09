@@ -120,19 +120,22 @@ export function hasTemplateSyntax(text: string): boolean {
 	return /\{\{|<%/.test(text);
 }
 
-/** Headings offered in the settings dropdown when a book template is selected. */
+/**
+ * Headings offered in the settings dropdown when a book template is selected. Placeholder
+ * ancestors such as "# {{title}}" are left out of `path`, as their text differs in every note.
+ */
 export function listHeadingTargets(content: string): Array<HeadingTarget & { label: string; selectable: boolean }> {
 	return findHeadings(content.split(/\r?\n/)).map(h => ({
-		path: h.path,
+		path: hasTemplateSyntax(h.text) ? h.path : h.path.filter(t => !hasTemplateSyntax(t)),
 		level: h.level,
 		label: `${"\u00a0\u00a0".repeat(h.level - 1)}${"#".repeat(h.level)} ${h.text}`,
-		selectable: !h.path.some(hasTemplateSyntax),
+		selectable: !hasTemplateSyntax(h.text),
 	}));
 }
 
-/** True if the template still has a heading with this exact path (case-insensitive). */
+/** True if the template still offers a heading with this path (case-insensitive). */
 export function templateHasPath(content: string, path: string[]): boolean {
-	return findHeadings(content.split(/\r?\n/)).some(h => samePath(h.path, path));
+	return listHeadingTargets(content).some(t => t.selectable && samePath(t.path, path));
 }
 
 export type HeadingSource = "manual" | "template";
@@ -184,19 +187,28 @@ function sectionFor(headings: HeadingInfo[], idx: number, lineCount: number): Se
  * Resolves a heading path in a note. Levels are ignored throughout, so changing the
  * heading size doesn't orphan existing notes.
  *   1. Full path match on heading texts (case-insensitive). First match wins.
- *   2. Otherwise, if the parent path still exists in the note, null (the heading belongs
+ *   2. Otherwise, the one heading whose path ends with the target path. This covers notes with
+ *      an extra heading on top, such as the book title that a template's "# {{title}}" becomes.
+ *   3. Otherwise, if the parent path still exists in the note, null (the heading belongs
  *      under that parent and will be created there, not borrowed from another parent).
- *   3. Otherwise, the target text alone, but only if exactly one heading has that text.
- *   4. Otherwise null.
+ *   4. Otherwise, the target text alone, but only if exactly one heading has that text.
+ *   5. Otherwise, the note's last heading, if it is at least the third with that text. With two,
+ *      insertWaypoint adds another at the end, and later waypoints have to find that one.
+ *   6. Otherwise null.
  */
 export function resolveSection(lines: string[], path: string[], headings = findHeadings(lines)): Section | null {
 	if (!path.length) return null;
 	const full = headings.findIndex(h => samePath(h.path, path));
 	if (full !== -1) return sectionFor(headings, full, lines.length);
+	const bySuffix = headings.map((h, k) => (samePath(h.path.slice(-path.length), path) ? k : -1)).filter(k => k !== -1);
+	if (bySuffix.length === 1) return sectionFor(headings, bySuffix[0], lines.length);
 	if (path.length > 1 && resolveSection(lines, path.slice(0, -1), headings)) return null;
 	const last = path[path.length - 1];
 	const byText = headings.map((h, k) => (eqi(h.text, last) ? k : -1)).filter(k => k !== -1);
 	if (byText.length === 1) return sectionFor(headings, byText[0], lines.length);
+	if (byText.length > 2 && byText[byText.length - 1] === headings.length - 1) {
+		return sectionFor(headings, headings.length - 1, lines.length);
+	}
 	return null;
 }
 

@@ -204,7 +204,7 @@ export class WaypointSettingTab extends PluginSettingTab {
 			} else if (!targets.length) {
 				warning = "This template has no headings.";
 			} else if (!targets.some((t) => t.selectable)) {
-				warning = "None of these headings can be chosen, because each one contains a placeholder such as {{title}} or sits under a heading that does. Set the heading source to manual and type the heading instead.";
+				warning = "None of these headings can be chosen, because each one contains a placeholder such as {{title}}. Set the heading source to manual and type the heading instead.";
 			}
 			if (warning) setting.descEl.createDiv({ text: warning, cls: "mod-warning" });
 		};

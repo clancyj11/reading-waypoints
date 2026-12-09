@@ -39,9 +39,10 @@ Origin: grew out of a broader idea for an Adler-style reading companion. That wa
 - Skip YAML frontmatter and fenced code blocks when scanning for headings.
 - Resolution order:
   1. **Full path match.** If there are several, the first one wins.
-  2. **Parent exists, child missing.** Create the heading at the end of the parent's section (before the next heading of the same or a higher level than the parent), at the stored level. Don't borrow a same-named heading from a different parent.
-  3. **Parent missing** (e.g. renamed in an older note). Match the heading text alone, but only if **exactly one** heading in the note has that text.
-  4. **Otherwise** create the heading at the end of the note, at the stored level.
+  2. **End of path match.** The path may sit under extra headings in the note, such as the book title that a template's `# {{title}}` becomes. Match a heading whose path ends with the stored path, but only if **exactly one** does.
+  3. **Parent exists, child missing.** Create the heading at the end of the parent's section (before the next heading of the same or a higher level than the parent), at the stored level. Don't borrow a same-named heading from a different parent.
+  4. **Parent missing** (e.g. renamed in an older note). Match the heading text alone, but only if **exactly one** heading in the note has that text.
+  5. **Otherwise** create the heading at the end of the note, at the stored level. Later waypoints reuse it: if the note's last heading is at least the third with that text, it is the match.
 - Entries are appended at the end of the target heading's **own** content: before its first subheading if it has any, otherwise before the next heading of any level. This keeps the list contiguous.
 - Trailing blank lines are trimmed before appending. A blank line is kept between the heading and the first entry, and before the next heading.
 - Preserve the file's line endings (LF or CRLF).
@@ -76,7 +77,8 @@ Progress:
 - **Heading source** toggle: Manual / From book template.
 - **Book template note:** a fuzzy file picker over markdown files. If the core Templates plugin or Templater has a template folder set, list that folder's files first.
 - **Waypoint heading:** a dropdown of the template's headings, indented by level and shown as `## Notes`. Selecting one stores its path and level.
-- Headings containing template placeholders (`{{…}}` or Templater's `<%…%>`), or that sit under such a heading, are **shown but not selectable**. Their text changes per note, so they can't be matched reliably.
+- Headings containing template placeholders (`{{…}}` or Templater's `<%…%>`) are **shown but not selectable**. Their text changes per note, so they can't be matched reliably.
+- Headings that sit under a placeholder heading **are selectable**. The placeholder is left out of the stored path: `## Scratchpad` under `# {{title}}` is stored as `["Scratchpad"]`.
 - The selection is stored as a path, not as a link to the template. Later edits to the template don't move existing waypoints.
 - When the settings tab opens, re-read the template. If the stored path no longer exists there (or the template file is gone), show a warning under the dropdown. Insertion still works with the stored path, following the resolution order above.
 - Manual mode stays available and is the default. Nobody needs a template.
