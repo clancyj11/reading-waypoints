@@ -305,6 +305,11 @@ export function matchesFolder(path: string, folder: string): boolean {
 	return want !== "" && path.startsWith(want + "/");
 }
 
+/** True if the path is the chosen template note or is inside a template folder. */
+export function isTemplatePath(path: string, folders: string[], templatePath: string): boolean {
+	return path === templatePath || folders.some(folder => matchesFolder(path, folder));
+}
+
 /** Moves files in any of `folders` to the front, otherwise keeping the order. */
 export function folderFilesFirst<T extends { path: string }>(files: T[], folders: string[]): T[] {
 	const inFolder = (f: T) => folders.some(folder => matchesFolder(f.path, folder));

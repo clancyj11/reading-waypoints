@@ -1,5 +1,6 @@
 import { App, TFile, getAllTags } from "obsidian";
 import { WaypointSettings } from "./settings";
+import { isTemplate } from "./templates";
 import { LocationType, matchesFolder, matchesProperty, matchesTag, normaliseLocationType } from "./waypoint";
 
 export function frontmatterOf(app: App, file: TFile): Record<string, unknown> {
@@ -7,7 +8,8 @@ export function frontmatterOf(app: App, file: TFile): Record<string, unknown> {
 }
 
 export function isBook(app: App, file: TFile, settings: WaypointSettings): boolean {
-	if (file.extension !== "md") return false;
+	// Book templates usually carry the same tag or properties as real books.
+	if (file.extension !== "md" || isTemplate(app, file, settings.templatePath)) return false;
 	switch (settings.bookMode) {
 		case "folder":
 			return matchesFolder(file.path, settings.bookValue);

@@ -160,3 +160,10 @@ test("folderFilesFirst: template folders first, order kept, no duplicates", () =
   assert.deepEqual(order(["t", "t/sub"]), ["t/x.md", "t/sub/y.md", "a.md", "b.md"]);
   assert.deepEqual(order([]), files.map(f => f.path));
 });
+
+test("isTemplatePath: template folders and the chosen template note", () => {
+  assert.ok(w.isTemplatePath("bins/templates/book.md", ["bins/templates"], ""));
+  assert.ok(w.isTemplatePath("My book template.md", [], "My book template.md"));
+  assert.ok(!w.isTemplatePath("bins/templates-old/book.md", ["bins/templates"], ""));
+  assert.ok(!w.isTemplatePath("Book.md", [], ""));
+});
