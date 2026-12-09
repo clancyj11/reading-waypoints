@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as w from "../build-test/waypoint.mjs";
+
+const block = w.renderWaypoint({ dateTime: "2026-12-09 20:15", locationType: "page", location: "142", note: "Grain as taxable" });
+const B = "- 2026-12-09 20:15\n\t- p. 142: Grain as taxable";
+
+test("render format", () => assert.equal(block, B));
+test("render without note / location", () => {
+  assert.equal(w.renderWaypoint({ dateTime: "D", locationType: "percent", location: "42", note: "" }), "- D\n\t- 42%");
+  assert.equal(w.renderWaypoint({ dateTime: "D", locationType: "page", location: "", note: "" }), "- D");
+});
+
+test("formatLocation strips typed prefixes", () => {
+  assert.equal(w.formatLocation("chapter", "chapter 3"), "ch. 3");
+  assert.equal(w.formatLocation("location", "location 512"), "loc. 512");
+  assert.equal(w.formatLocation("page", "pages 10-12"), "p. 10-12");
+  assert.equal(w.formatLocation("page", "p 142"), "p. 142");
+  assert.equal(w.formatLocation("page", "p.142"), "p. 142");
+  assert.equal(w.formatLocation("percent", "42%"), "42%");
+});
+
+test("formatLocation leaves words that merely start like a prefix", () => {
+  assert.equal(w.formatLocation("chapter", "Prologue"), "ch. Prologue");
+  assert.equal(w.formatLocation("chapter", "Childhood"), "ch. Childhood");
+  assert.equal(w.formatLocation("page", "page"), "");
+});
+
+test("manual: appends to existing section, before next heading", () => {
+  const src = "# Book\n\n## Waypoints\n\n- old\n\t- p. 1: x\n\n## Quotes\n\nq\n";
+  const out = w.insertWaypoint(src, block, { path: ["Waypoints"], level: 2 });
+  assert.equal(out, "# Book\n\n## Waypoints\n\n- old\n\t- p. 1: x\n" + B + "\n\n## Quotes\n\nq\n");
+});
+
+test("level change does not orphan (### in note, H2 configured)", () => {
+  const src = "### Waypoints\n";
+  assert.equal(w.insertWaypoint(src, block, { path: ["Waypoints"], level: 2 }), "### Waypoints\n\n" + B + "\n");
+});
+
+test("duplicates disambiguated by path", () => {
+  const src = "# Inspectional\n## Notes\n\n# Analytical\n## Notes\n\n# End\n";
+  const out = w.insertWaypoint(src, block, { path: ["Analytical", "Notes"], level: 2 });
+  assert.equal(out, "# Inspectional\n## Notes\n\n# Analytical\n## Notes\n\n" + B + "\n\n# End\n");
+});
+
+test("path ignores levels", () => {
+  const src = "## Analytical\n#### Notes\n";
+  assert.ok(w.insertWaypoint(src, block, { path: ["Analytical", "Notes"], level: 2 }).startsWith("## Analytical\n#### Notes\n\n- 2026"));
+});
+
+test("fallback: unique text match when parent renamed", () => {
+  const src = "# Reading\n## Notes\n";
+  assert.equal(w.insertWaypoint(src, block, { path: ["Analytical", "Notes"], level: 2 }), "# Reading\n## Notes\n\n" + B + "\n");
+});
+
+test("ambiguous text, parent missing: appended at end of note", () => {
+  const src = "# A\n## Notes\n# B\n## Notes\n";
+  assert.equal(w.insertWaypoint(src, block, { path: ["Analytical", "Notes"], level: 2 }), src + "\n## Notes\n\n" + B + "\n");
+});
+
+test("parent exists without child: created under parent, not borrowed from another parent", () => {
+  const src = "# A\n## Notes\n# Analytical\nbody\n## Other\nx\n# Z\n";
+  const out = w.insertWaypoint(src, block, { path: ["Analytical", "Notes"], level: 2 });
+  assert.equal(out, "# A\n## Notes\n# Analytical\nbody\n## Other\nx\n\n## Notes\n\n" + B + "\n\n# Z\n");
+});
+
+test("missing everything: appended at end of note", () => {
+  const src = "---\ntitle: x\n---\n# Book\n\ntext\n\n\n";
+  assert.equal(w.insertWaypoint(src, block, { path: ["Waypoints"], level: 2 }), "---\ntitle: x\n---\n# Book\n\ntext\n\n## Waypoints\n\n" + B + "\n");
+});
+
+test("appends before subheadings of the target", () => {
+  const src = "## Waypoints\n- old\n### Archive\nstuff\n## Next\n";
+  assert.equal(w.insertWaypoint(src, block, { path: ["Waypoints"], level: 2 }), "## Waypoints\n- old\n" + B + "\n\n### Archive\nstuff\n## Next\n");
+});
+
+test("ignores headings in code fences and frontmatter", () => {
+  const src = "---\n# not: heading\n---\n```\n## Waypoints\n```\n";
+  const out = w.insertWaypoint(src, block, { path: ["Waypoints"], level: 2 });
+  assert.ok(out.endsWith("```\n\n## Waypoints\n\n" + B + "\n"));
+});
+
+test("CRLF preserved", () => {
+  const out = w.insertWaypoint("## Waypoints\r\n", block, { path: ["Waypoints"], level: 2 });
+  assert.ok(out.includes("\r\n") && !/[^\r]\n/.test(out));
+});
+
+test("template listing flags placeholder headings", () => {
+  const t = w.listHeadingTargets("# {{title}}\n## Waypoints\n# Notes\n");
+  assert.deepEqual(t.map(x => [x.path.join(">"), x.selectable]), [["{{title}}", false], ["{{title}}>Waypoints", false], ["Notes", true]]);
+});
+
+test("lastWaypoint reads newest entry", () => {
+  const src = "## Waypoints\n- a\n\t- p. 1: one\n- b\n\t- p. 9: two\n";
+  assert.deepEqual(w.lastWaypoint(src, { path: ["Waypoints"], level: 2 }), { dateTime: "b", detail: "p. 9: two" });
+});
+
+test("progress", () => {
+  assert.equal(w.progressFraction("page", 50, 200), 0.25);
+  assert.equal(w.progressFraction("percent", "42", null), 0.42);
+  assert.equal(w.progressFraction("chapter", 3, 10), null);
+});

@@ -1,0 +1,241 @@
+// Pure logic: no Obsidian imports, so it can be unit-tested in Node.
+
+export type LocationType = "page" | "percent" | "location" | "chapter";
+
+export const LOCATION_TYPES: LocationType[] = ["page", "percent", "location", "chapter"];
+
+export interface WaypointEntry {
+	dateTime: string; // already formatted
+	locationType: LocationType;
+	location: string; // raw user input, e.g. "142"
+	note: string;
+}
+
+/**
+ * Where waypoints go. `path` is the heading texts from the outermost ancestor down to the
+ * target heading, e.g. ["Analytical", "Notes"]. Manual mode uses a one-element path.
+ * `level` is only used when the heading has to be created.
+ */
+export interface HeadingTarget {
+	path: string[];
+	level: number;
+}
+
+export function normaliseLocationType(value: unknown, fallback: LocationType): LocationType {
+	if (typeof value !== "string") return fallback;
+	const v = value.trim().toLowerCase();
+	const aliases: Record<string, LocationType> = {
+		page: "page", pages: "page", paper: "page", print: "page", pdf: "page",
+		percent: "percent", percentage: "percent", "%": "percent",
+		location: "location", loc: "location", kindle: "location",
+		chapter: "chapter", ch: "chapter",
+	};
+	return aliases[v] ?? fallback;
+}
+
+export function formatLocation(type: LocationType, raw: string): string {
+	// A prefix only counts when followed by ".", whitespace, a digit or nothing, so words like "Prologue" stay intact.
+	const value = raw.trim().replace(/^(?:chapter|ch|location|loc|pages|page|pg|p)(?:\.\s*|\s+|(?=\d)|$)/i, "").replace(/%$/, "");
+	if (!value) return "";
+	switch (type) {
+		case "page": return `p. ${value}`;
+		case "percent": return `${value}%`;
+		case "location": return `loc. ${value}`;
+		case "chapter": return `ch. ${value}`;
+	}
+}
+
+/** Renders the two-line nested list item for one waypoint. */
+export function renderWaypoint(entry: WaypointEntry, indent = "\t"): string {
+	const loc = formatLocation(entry.locationType, entry.location);
+	const note = entry.note.trim().replace(/\s*\n\s*/g, " ");
+	let detail: string;
+	if (loc && note) detail = `${loc}: ${note}`;
+	else detail = loc || note;
+	const lines = [`- ${entry.dateTime}`];
+	if (detail) lines.push(`${indent}- ${detail}`);
+	return lines.join("\n");
+}
+
+export function headingLine(text: string, level: number): string {
+	const lvl = Math.min(Math.max(Math.round(level), 1), 6);
+	return `${"#".repeat(lvl)} ${text.trim()}`;
+}
+
+export interface HeadingInfo {
+	line: number;
+	level: number;
+	text: string;
+	path: string[]; // ancestor texts + own text
+}
+
+/** Lists markdown headings with their outline path, skipping YAML frontmatter and fenced code blocks. */
+export function findHeadings(lines: string[]): HeadingInfo[] {
+	const out: HeadingInfo[] = [];
+	let i = 0;
+	if (lines[0]?.trim() === "---") {
+		let closed = false;
+		for (i = 1; i < lines.length; i++) {
+			if (lines[i].trim() === "---" || lines[i].trim() === "...") { i++; closed = true; break; }
+		}
+		if (!closed) i = 0; // unterminated "---": treat as normal content
+	}
+	let fence: string | null = null;
+	const stack: HeadingInfo[] = [];
+	for (; i < lines.length; i++) {
+		const line = lines[i];
+		const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+		if (fenceMatch) {
+			const marker = fenceMatch[1];
+			if (fence === null) fence = marker;
+			else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+			continue;
+		}
+		if (fence !== null) continue;
+		const m = line.match(/^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/);
+		if (!m) continue;
+		const level = m[1].length;
+		const text = m[2].trim();
+		while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+		const h: HeadingInfo = { line: i, level, text, path: [...stack.map(s => s.text), text] };
+		stack.push(h);
+		out.push(h);
+	}
+	return out;
+}
+
+/** True if a heading contains template placeholder syntax (core Templates or Templater). */
+export function hasTemplateSyntax(text: string): boolean {
+	return /\{\{|<%/.test(text);
+}
+
+/** Headings offered in the settings dropdown when a book template is selected. */
+export function listHeadingTargets(content: string): Array<HeadingTarget & { label: string; selectable: boolean }> {
+	return findHeadings(content.split(/\r?\n/)).map(h => ({
+		path: h.path,
+		level: h.level,
+		label: `${" ".repeat(h.level - 1)}${"#".repeat(h.level)} ${h.text}`,
+		selectable: !h.path.some(hasTemplateSyntax),
+	}));
+}
+
+export function pathLabel(path: string[]): string {
+	return path.join(" > ");
+}
+
+const eqi = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+interface Section {
+	heading: HeadingInfo;
+	ownEnd: number;  // exclusive: next heading of any level, or EOF
+	fullEnd: number; // exclusive: next heading of same or higher level, or EOF
+}
+
+function sectionFor(headings: HeadingInfo[], idx: number, lineCount: number): Section {
+	const h = headings[idx];
+	const nextAny = headings[idx + 1];
+	const nextSibling = headings.slice(idx + 1).find(n => n.level <= h.level);
+	return {
+		heading: h,
+		ownEnd: nextAny ? nextAny.line : lineCount,
+		fullEnd: nextSibling ? nextSibling.line : lineCount,
+	};
+}
+
+/**
+ * Resolves a heading path in a note. Levels are ignored throughout, so changing the
+ * heading size doesn't orphan existing notes.
+ *   1. Full path match on heading texts (case-insensitive). First match wins.
+ *   2. Otherwise, if the parent path still exists in the note, null (the heading belongs
+ *      under that parent and will be created there, not borrowed from another parent).
+ *   3. Otherwise, the target text alone, but only if exactly one heading has that text.
+ *   4. Otherwise null.
+ */
+export function resolveSection(lines: string[], path: string[], headings = findHeadings(lines)): Section | null {
+	if (!path.length) return null;
+	const full = headings.findIndex(h => h.path.length === path.length && h.path.every((t, k) => eqi(t, path[k])));
+	if (full !== -1) return sectionFor(headings, full, lines.length);
+	if (path.length > 1 && resolveSection(lines, path.slice(0, -1), headings)) return null;
+	const last = path[path.length - 1];
+	const byText = headings.map((h, k) => (eqi(h.text, last) ? k : -1)).filter(k => k !== -1);
+	if (byText.length === 1) return sectionFor(headings, byText[0], lines.length);
+	return null;
+}
+
+/** Splices `insert` in at `end`, trimming blank lines back to (not past) `floor`. */
+function spliceAt(lines: string[], floor: number, end: number, insert: string[]): string[] {
+	let lastContent = end - 1;
+	while (lastContent > floor && lines[lastContent].trim() === "") lastContent--;
+	const before = lines.slice(0, lastContent + 1);
+	const after = lines.slice(end);
+	const tail = after.length ? ["", ...after] : [""];
+	return [...before, ...insert, ...tail];
+}
+
+/**
+ * Inserts a rendered waypoint block.
+ * - Found heading: appended at the end of the heading's own content, before any subheadings.
+ * - Missing heading, parent found: heading created at the end of the parent's section.
+ * - Otherwise: heading created at the end of the note.
+ */
+export function insertWaypoint(content: string, block: string, target: HeadingTarget): string {
+	const eol = content.includes("\r\n") ? "\r\n" : "\n";
+	const lines = content.split(/\r?\n/);
+	const headings = findHeadings(lines);
+	const blockLines = block.split("\n");
+	const name = target.path[target.path.length - 1] ?? "Waypoints";
+	const newHeading = headingLine(name, target.level);
+
+	const section = resolveSection(lines, target.path, headings);
+	if (section) {
+		const h = section.heading.line;
+		// keep one blank line between the heading and the first entry
+		let lastContent = section.ownEnd - 1;
+		while (lastContent > h && lines[lastContent].trim() === "") lastContent--;
+		const spacer = lastContent === h ? [""] : [];
+		return spliceAt(lines, h, section.ownEnd, [...spacer, ...blockLines]).join(eol);
+	}
+
+	if (target.path.length > 1) {
+		const parent = resolveSection(lines, target.path.slice(0, -1), headings);
+		if (parent) {
+			return spliceAt(lines, parent.heading.line, parent.fullEnd, ["", newHeading, "", ...blockLines]).join(eol);
+		}
+	}
+
+	while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+	const prefix = lines.length ? [...lines, ""] : [];
+	return [...prefix, newHeading, "", ...blockLines, ""].join(eol);
+}
+
+/** Returns the most recent waypoint (last entry) in the target section, for display. */
+export function lastWaypoint(content: string, target: HeadingTarget): { dateTime: string; detail: string } | null {
+	const lines = content.split(/\r?\n/);
+	const section = resolveSection(lines, target.path);
+	if (!section) return null;
+	let result: { dateTime: string; detail: string } | null = null;
+	for (let i = section.heading.line + 1; i < section.ownEnd; i++) {
+		const top = lines[i].match(/^[-*+]\s+(.*)$/);
+		if (top) {
+			const child = lines[i + 1]?.match(/^\s+[-*+]\s+(.*)$/);
+			result = { dateTime: top[1].trim(), detail: child ? child[1].trim() : "" };
+		}
+	}
+	return result;
+}
+
+/** Parses a numeric location for progress tracking; null if not numeric. */
+export function numericLocation(raw: string): number | null {
+	const m = raw.trim().replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
+	return m ? Number(m[1]) : null;
+}
+
+export function progressFraction(type: LocationType, current: unknown, total: unknown): number | null {
+	if (type === "chapter") return null;
+	const cur = typeof current === "number" ? current : numericLocation(String(current ?? ""));
+	if (cur === null) return null;
+	if (type === "percent") return Math.min(Math.max(cur / 100, 0), 1);
+	const tot = typeof total === "number" ? total : numericLocation(String(total ?? ""));
+	if (!tot || tot <= 0) return null;
+	return Math.min(Math.max(cur / tot, 0), 1);
+}

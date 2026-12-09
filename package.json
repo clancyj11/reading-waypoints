@@ -1,0 +1,26 @@
+{
+  "name": "reading-waypoints",
+  "version": "0.1.0",
+  "description": "Quickly add waypoint notes that track your progress through a book.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "esbuild src/waypoint.ts --format=esm --outfile=build-test/waypoint.mjs && node --test tests/waypoint.test.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "reading",
+    "books",
+    "waypoints"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.16.0",
+    "tslib": "^2.6.2",
+    "typescript": "^5.9.3"
+  }
+}
