@@ -70,7 +70,7 @@ Notes in a template folder (core Templates or Templater), and the chosen book te
 
 Progress:
 - percent → the value itself
-- page/location → `current-location / total-pages` (or a total location property if present)
+- page/location → `current-location / total-pages` (for Kindle locations, `total-location` is used instead if present)
 - chapter → no bar
 
 ## Template-based heading selection (settings UI)

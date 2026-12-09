@@ -190,3 +190,11 @@ test("isTemplatePath: template folders and the chosen template note", () => {
   assert.ok(!w.isTemplatePath("bins/templates-old/book.md", ["bins/templates"], ""));
   assert.ok(!w.isTemplatePath("Book.md", [], ""));
 });
+
+test("daysBetween and daysLabel", () => {
+  assert.equal(w.daysBetween("2026-12-05", "2026-12-09"), 4);
+  assert.equal(w.daysBetween("2026-02-28T23:59", "2026-03-01"), 1);
+  assert.equal(w.daysBetween("", "2026-12-09"), null);
+  assert.equal(w.daysBetween("Dec 5", "2026-12-09"), null);
+  assert.deepEqual([-1, 0, 1, 4].map(w.daysLabel), ["today", "today", "yesterday", "4 days ago"]);
+});

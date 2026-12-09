@@ -1,6 +1,7 @@
-import { MarkdownView, Notice, Plugin, TFile, moment } from "obsidian";
+import { MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf, moment } from "obsidian";
 import { bookLocationType, frontmatterOf, isBook, listBooks } from "./books";
 import { NotePickerModal, WaypointModal } from "./modals";
+import { PANEL_VIEW_TYPE, ReadingPanel } from "./panel";
 import { DEFAULT_SETTINGS, WaypointSettingTab, WaypointSettings } from "./settings";
 import { LocationType, formatLocation, headingTarget, insertWaypoint, lastLocation, locationValue, renderWaypoint } from "./waypoint";
 
@@ -16,6 +17,8 @@ export default class ReadingWaypointsPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		this.addSettingTab(new WaypointSettingTab(this.app, this));
+
+		this.registerView(PANEL_VIEW_TYPE, (leaf) => new ReadingPanel(leaf, this));
 
 		this.addRibbonIcon("bookmark-plus", "Add waypoint", () => this.addWaypoint());
 
@@ -35,6 +38,12 @@ export default class ReadingWaypointsPlugin extends Plugin {
 				return true;
 			},
 		});
+
+		this.addCommand({
+			id: "open-currently-reading-panel",
+			name: "Open currently reading panel",
+			callback: () => void this.openPanel(),
+		});
 	}
 
 	async loadSettings(): Promise<void> {
@@ -43,6 +52,20 @@ export default class ReadingWaypointsPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+		for (const leaf of this.app.workspace.getLeavesOfType(PANEL_VIEW_TYPE)) {
+			if (leaf.view instanceof ReadingPanel) leaf.view.refreshSoon();
+		}
+	}
+
+	private async openPanel(): Promise<void> {
+		const { workspace } = this.app;
+		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(PANEL_VIEW_TYPE)[0] ?? null;
+		if (!leaf) {
+			leaf = workspace.getRightLeaf(false);
+			if (!leaf) return;
+			await leaf.setViewState({ type: PANEL_VIEW_TYPE, active: true });
+		}
+		await workspace.revealLeaf(leaf);
 	}
 
 	private activeBook(): TFile | null {

@@ -302,6 +302,22 @@ export function progressFraction(type: LocationType, current: unknown, total: un
 	return Math.min(Math.max(cur / tot, 0), 1);
 }
 
+/** Whole days from one date to another, both starting "YYYY-MM-DD". Null if either isn't a date. */
+export function daysBetween(from: string, to: string): number | null {
+	const day = (s: string) => {
+		const m = s.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?!\d)/);
+		return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
+	};
+	const a = day(from);
+	const b = day(to);
+	return a === null || b === null ? null : b - a;
+}
+
+export function daysLabel(days: number): string {
+	if (days <= 0) return "today";
+	return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
 export type BookMode = "tag" | "folder" | "property";
 
 /** True if any tag equals `value` or is nested under it. A leading "#" and case are ignored. */
