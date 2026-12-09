@@ -100,3 +100,40 @@ test("progress", () => {
   assert.equal(w.progressFraction("percent", "42", null), 0.42);
   assert.equal(w.progressFraction("chapter", 3, 10), null);
 });
+
+test("locationValue: numbers become numbers, other text is kept", () => {
+  assert.equal(w.locationValue("p. 142"), 142);
+  assert.equal(w.locationValue("42.5%"), 42.5);
+  assert.equal(w.locationValue("pages 10-12"), "10-12");
+  assert.equal(w.locationValue("xii"), "xii");
+  assert.equal(w.locationValue("  "), "");
+});
+
+test("lastLocation skips entries without a location", () => {
+  const t = { path: ["Waypoints"], level: 2 };
+  assert.equal(w.lastLocation("## Waypoints\n- a\n\t- p. 9: two: parts\n- b\n\t- just a note: here\n- c\n", t), "p. 9");
+  assert.equal(w.lastLocation("## Waypoints\n- a\n\t- 42%\n", t), "42%");
+  assert.equal(w.lastLocation("## Waypoints\n\n## Other\n- a\n\t- p. 3\n", t), "");
+  assert.equal(w.lastLocation("# Book\n", t), "");
+});
+
+test("matchesTag: exact and nested, not partial", () => {
+  assert.ok(w.matchesTag(["#books/non-fiction"], "books"));
+  assert.ok(w.matchesTag(["#Book"], "#book"));
+  assert.ok(!w.matchesTag(["#books/non-fiction"], "book"));
+  assert.ok(!w.matchesTag(["#book"], ""));
+});
+
+test("matchesFolder: subfolders, not similar names", () => {
+  assert.ok(w.matchesFolder("Books/Fiction/A.md", "/Books/"));
+  assert.ok(!w.matchesFolder("Bookshelf/A.md", "Books"));
+  assert.ok(!w.matchesFolder("A.md", ""));
+});
+
+test("matchesProperty: exists, equals, list contains", () => {
+  assert.ok(w.matchesProperty({ isbn: null }, "isbn"));
+  assert.ok(w.matchesProperty({ type: "Book" }, "type = book"));
+  assert.ok(w.matchesProperty({ type: ["note", "book"] }, "type=book"));
+  assert.ok(!w.matchesProperty({ type: "film" }, "type=book"));
+  assert.ok(!w.matchesProperty({}, "type"));
+});

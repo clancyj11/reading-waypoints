@@ -33,9 +33,20 @@ export function normaliseLocationType(value: unknown, fallback: LocationType): L
 	return aliases[v] ?? fallback;
 }
 
-export function formatLocation(type: LocationType, raw: string): string {
+/** The location as typed, minus any prefix or "%" sign: "p. 142" and "page 142" both give "142". */
+export function stripLocation(raw: string): string {
 	// A prefix only counts when followed by ".", whitespace, a digit or nothing, so words like "Prologue" stay intact.
-	const value = raw.trim().replace(/^(?:chapter|ch|location|loc|pages|page|pg|p)(?:\.\s*|\s+|(?=\d)|$)/i, "").replace(/%$/, "");
+	return raw.trim().replace(/^(?:chapter|ch|location|loc|pages|page|pg|p)(?:\.\s*|\s+|(?=\d)|$)/i, "").replace(/%$/, "").trim();
+}
+
+/** The location as stored in frontmatter: a number when it is one, otherwise the text. */
+export function locationValue(raw: string): number | string {
+	const value = stripLocation(raw);
+	return /^\d+(\.\d+)?$/.test(value) ? Number(value) : value;
+}
+
+export function formatLocation(type: LocationType, raw: string): string {
+	const value = stripLocation(raw);
 	if (!value) return "";
 	switch (type) {
 		case "page": return `p. ${value}`;
@@ -224,6 +235,18 @@ export function lastWaypoint(content: string, target: HeadingTarget): { dateTime
 	return result;
 }
 
+/** Returns the newest location in the target section, e.g. "p. 142", skipping entries without one. "" if none. */
+export function lastLocation(content: string, target: HeadingTarget): string {
+	const lines = content.split(/\r?\n/);
+	const section = resolveSection(lines, target.path);
+	if (!section) return "";
+	for (let i = section.ownEnd - 1; i > section.heading.line; i--) {
+		const m = lines[i].match(/^\s+[-*+]\s+((?:p|loc|ch)\. [^:]+|\d+(?:\.\d+)?%)(?::|\s*$)/);
+		if (m) return m[1].trim();
+	}
+	return "";
+}
+
 /** Parses a numeric location for progress tracking; null if not numeric. */
 export function numericLocation(raw: string): number | null {
 	const m = raw.trim().replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
@@ -238,4 +261,29 @@ export function progressFraction(type: LocationType, current: unknown, total: un
 	const tot = typeof total === "number" ? total : numericLocation(String(total ?? ""));
 	if (!tot || tot <= 0) return null;
 	return Math.min(Math.max(cur / tot, 0), 1);
+}
+
+export type BookMode = "tag" | "folder" | "property";
+
+/** True if any tag equals `value` or is nested under it. A leading "#" and case are ignored. */
+export function matchesTag(tags: string[], value: string): boolean {
+	const norm = (t: string) => t.trim().replace(/^#/, "").replace(/\/+$/, "").toLowerCase();
+	const want = norm(value);
+	return want !== "" && tags.map(norm).some(t => t === want || t.startsWith(want + "/"));
+}
+
+/** True if the file is in `folder` or one of its subfolders. */
+export function matchesFolder(path: string, folder: string): boolean {
+	const want = folder.trim().replace(/^\/+|\/+$/g, "");
+	return want !== "" && path.startsWith(want + "/");
+}
+
+/** `rule` is "name" (the property exists) or "name=value" (it equals the value, or is a list containing it). */
+export function matchesProperty(frontmatter: Record<string, unknown>, rule: string): boolean {
+	const eq = rule.indexOf("=");
+	const name = (eq === -1 ? rule : rule.slice(0, eq)).trim();
+	if (!name || !Object.prototype.hasOwnProperty.call(frontmatter, name)) return false;
+	if (eq === -1) return true;
+	const actual = frontmatter[name];
+	return (Array.isArray(actual) ? actual : [actual]).some(v => eqi(String(v ?? ""), rule.slice(eq + 1)));
 }

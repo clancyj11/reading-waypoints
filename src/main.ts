@@ -1,7 +1,108 @@
-import { Plugin } from "obsidian";
+import { MarkdownView, Notice, Plugin, TFile, moment } from "obsidian";
+import { bookLocationType, frontmatterOf, isBook, listBooks } from "./books";
+import { BookPickerModal, WaypointModal } from "./modals";
+import { DEFAULT_SETTINGS, WaypointSettingTab, WaypointSettings, headingTarget } from "./settings";
+import { LocationType, formatLocation, insertWaypoint, lastLocation, locationValue, renderWaypoint } from "./waypoint";
+
+declare global {
+	interface Window {
+		moment: typeof moment; // provided by Obsidian
+	}
+}
 
 export default class ReadingWaypointsPlugin extends Plugin {
-  async onload(): Promise<void> {}
+	settings: WaypointSettings = { ...DEFAULT_SETTINGS };
 
-  onunload(): void {}
+	async onload(): Promise<void> {
+		await this.loadSettings();
+		this.addSettingTab(new WaypointSettingTab(this.app, this));
+
+		this.addRibbonIcon("bookmark-plus", "Add waypoint", () => this.addWaypoint());
+
+		this.addCommand({
+			id: "add-waypoint",
+			name: "Add waypoint",
+			callback: () => this.addWaypoint(),
+		});
+
+		this.addCommand({
+			id: "add-waypoint-to-current-book",
+			name: "Add waypoint to current book",
+			checkCallback: (checking) => {
+				const book = this.activeBook();
+				if (!book) return false;
+				if (!checking) void this.openWaypointModal(book);
+				return true;
+			},
+		});
+	}
+
+	async loadSettings(): Promise<void> {
+		this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<WaypointSettings> | null) };
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
+	}
+
+	private activeBook(): TFile | null {
+		const file = this.app.workspace.getActiveFile();
+		return file && isBook(this.app, file, this.settings) ? file : null;
+	}
+
+	private addWaypoint(): void {
+		const active = this.activeBook();
+		if (active) {
+			void this.openWaypointModal(active);
+			return;
+		}
+		const books = listBooks(this.app, this.settings);
+		if (!books.length) {
+			const { bookMode, bookValue } = this.settings;
+			new Notice(`No book notes found with the ${bookMode} "${bookValue}". You can change this in the Reading Waypoints settings.`);
+			return;
+		}
+		new BookPickerModal(this.app, books, (book) => void this.openWaypointModal(book)).open();
+	}
+
+	async openWaypointModal(book: TFile): Promise<void> {
+		const type = bookLocationType(this.app, book, this.settings);
+		const content = await this.app.vault.cachedRead(book);
+		const stored = frontmatterOf(this.app, book)[this.settings.currentLocationProperty];
+		new WaypointModal(this.app, {
+			title: book.basename,
+			locationType: type,
+			// The note's own list is the record; the property may be stale or switched off.
+			lastLocation: lastLocation(content, headingTarget(this.settings)) || formatLocation(type, String(stored ?? "")),
+			onSubmit: (location, note) => this.saveWaypoint(book, type, location, note),
+		}).open();
+	}
+
+	async saveWaypoint(book: TFile, type: LocationType, location: string, note: string): Promise<void> {
+		const { settings } = this;
+		const now = window.moment();
+		const block = renderWaypoint({ dateTime: now.format(settings.dateTimeFormat), locationType: type, location, note });
+
+		// Flush unsaved typing first, so the edit below starts from what is on screen.
+		for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+			if (leaf.view instanceof MarkdownView && leaf.view.file?.path === book.path) await leaf.view.save();
+		}
+		await this.app.vault.process(book, (content) => insertWaypoint(content, block, headingTarget(settings)));
+
+		if (settings.updateFrontmatter) {
+			try {
+				await this.app.fileManager.processFrontMatter(book, (fm: Record<string, unknown>) => {
+					const value = locationValue(location);
+					if (value !== "") fm[settings.currentLocationProperty] = value;
+					fm[settings.lastReadProperty] = now.format("YYYY-MM-DD");
+				});
+			} catch (e) {
+				// The waypoint itself is saved. Rethrowing would invite a retry and a duplicate entry.
+				console.error("Reading Waypoints: could not update properties", e);
+				new Notice("Waypoint added, but the note's properties couldn't be updated. Check that they are valid.");
+				return;
+			}
+		}
+		new Notice(`Waypoint added to ${book.basename}`);
+	}
 }
