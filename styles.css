@@ -64,3 +64,96 @@
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
 }
+
+.reading-waypoints-heatmap-section {
+	padding-bottom: var(--size-4-2);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+/* Cell, gap and label sizes are mirrored in heatmap.ts. */
+.reading-waypoints-heatmap {
+	width: 100%;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.reading-waypoints-heatmap-grid {
+	display: flex;
+	gap: 2px;
+	overflow: hidden;
+}
+
+.reading-waypoints-heatmap-week {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: none;
+}
+
+.reading-waypoints-heatmap-labels {
+	width: 26px;
+}
+
+.reading-waypoints-heatmap-month,
+.reading-waypoints-heatmap-label {
+	height: 10px;
+	line-height: 10px;
+	font-size: 9px;
+	white-space: nowrap;
+	overflow: visible;
+}
+
+.reading-waypoints-heatmap-month {
+	height: 14px;
+	width: 10px;
+}
+
+.reading-waypoints-heatmap-cell {
+	width: 10px;
+	height: 10px;
+	border-radius: 2px;
+	background-color: var(--background-modifier-border);
+}
+
+.reading-waypoints-heatmap-cell.is-future {
+	background-color: transparent;
+}
+
+.reading-waypoints-heatmap-cell.is-clickable {
+	cursor: pointer;
+}
+
+.reading-waypoints-heatmap-cell[data-level="1"] {
+	background-color: color-mix(in srgb, var(--interactive-accent) 35%, var(--background-modifier-border));
+}
+
+.reading-waypoints-heatmap-cell[data-level="2"] {
+	background-color: color-mix(in srgb, var(--interactive-accent) 60%, var(--background-modifier-border));
+}
+
+.reading-waypoints-heatmap-cell[data-level="3"] {
+	background-color: color-mix(in srgb, var(--interactive-accent) 80%, var(--background-modifier-border));
+}
+
+.reading-waypoints-heatmap-cell[data-level="4"] {
+	background-color: var(--interactive-accent);
+}
+
+.reading-waypoints-heatmap-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-1) var(--size-4-3);
+	margin-top: var(--size-4-2);
+}
+
+.reading-waypoints-heatmap-legend {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.reading-waypoints-heatmap-legend span {
+	margin: 0 var(--size-4-1);
+}

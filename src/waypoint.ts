@@ -328,15 +328,102 @@ export function isCurrentlyReading(
 	return dateValue(frontmatter[settings.lastReadProperty]) !== "" && !isFinishedValue(frontmatter[settings.finishedProperty]);
 }
 
+const DAY_MS = 86_400_000;
+
+/** Days since 1970-01-01 for a string starting "YYYY-MM-DD", or null. */
+function dayNumber(s: string): number | null {
+	const m = s.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?!\d)/);
+	return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / DAY_MS : null;
+}
+
 /** Whole days from one date to another, both starting "YYYY-MM-DD". Null if either isn't a date. */
 export function daysBetween(from: string, to: string): number | null {
-	const day = (s: string) => {
-		const m = s.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?!\d)/);
-		return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
-	};
-	const a = day(from);
-	const b = day(to);
+	const a = dayNumber(from);
+	const b = dayNumber(to);
 	return a === null || b === null ? null : b - a;
+}
+
+/** The "YYYY-MM-DD" date `n` days after `day` (before, if negative). */
+export function addDays(day: string, n: number): string {
+	return new Date(((dayNumber(day) ?? 0) + n) * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The first "YYYY-MM-DD" date anywhere in the text, or "". */
+export function dayInText(text: string): string {
+	const m = text.match(/(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/);
+	return m ? dateValue(m[0]) : "";
+}
+
+/** The first line of each waypoint in the target section, which holds its date and time. */
+export function waypointTimes(content: string, target: HeadingTarget): string[] {
+	const lines = content.split(/\r?\n/);
+	const section = resolveSection(lines, target.path);
+	if (!section) return [];
+	const out: string[] = [];
+	for (let i = section.heading.line + 1; i < section.ownEnd; i++) {
+		const top = lines[i].match(/^[-*+]\s+(.*)$/);
+		if (top) out.push(top[1].trim());
+	}
+	return out;
+}
+
+export interface BookReading {
+	name: string;
+	waypointDays: string[]; // "YYYY-MM-DD" per waypoint, "" when unreadable
+	lastRead: string; // "YYYY-MM-DD" or ""
+}
+
+export interface ReadingDay {
+	count: number; // waypoints that day, plus one per book read that day without a waypoint
+	books: string[]; // in the order first seen
+}
+
+/**
+ * The days something was read. Each waypoint counts once. A book's last-read date counts too,
+ * but only when the book has no waypoint that day, so adding a waypoint isn't counted twice.
+ */
+export function collectReadingDays(books: BookReading[]): Map<string, ReadingDay> {
+	const days = new Map<string, ReadingDay>();
+	const add = (day: string, name: string) => {
+		let entry = days.get(day);
+		if (!entry) days.set(day, (entry = { count: 0, books: [] }));
+		entry.count++;
+		if (!entry.books.includes(name)) entry.books.push(name);
+	};
+	for (const book of books) {
+		for (const day of book.waypointDays) if (day) add(day, book.name);
+		if (book.lastRead && !book.waypointDays.includes(book.lastRead)) add(book.lastRead, book.name);
+	}
+	return days;
+}
+
+/**
+ * The heatmap's columns, oldest first: `weeks` weeks of 7 days, the last one holding `today`.
+ * `weekStart` is 0 for Sunday, 1 for Monday. Days after today are "".
+ */
+export function heatmapWeeks(today: string, weeks: number, weekStart: number): string[][] {
+	const weekday = new Date((dayNumber(today) ?? 0) * DAY_MS).getUTCDay();
+	const first = addDays(today, -((weekday - weekStart + 7) % 7) - 7 * (weeks - 1));
+	return Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => {
+		const day = addDays(first, w * 7 + d);
+		return day > today ? "" : day;
+	}));
+}
+
+/** Shade from 0 (nothing read) to 4. */
+export function heatLevel(count: number): number {
+	return Math.min(Math.max(Math.floor(count), 0), 4);
+}
+
+/** Days in a row with some reading, up to today. A streak still counts if today has none yet. */
+export function currentStreak(days: { has(day: string): boolean }, today: string): number {
+	let day = days.has(today) ? today : addDays(today, -1);
+	let streak = 0;
+	while (days.has(day)) {
+		streak++;
+		day = addDays(day, -1);
+	}
+	return streak;
 }
 
 export function daysLabel(days: number): string {
@@ -388,4 +475,18 @@ export function matchesProperty(frontmatter: Record<string, unknown>, rule: stri
 	if (eq === -1) return true;
 	const actual = frontmatter[name];
 	return (Array.isArray(actual) ? actual : [actual]).some(v => eqi(String(v ?? ""), rule.slice(eq + 1)));
+}
+
+/**
+ * Brings saved settings from older versions up to date. Before 0.2, one "updateFrontmatter"
+ * toggle covered both properties; each now has its own, starting from the old value.
+ */
+export function migrateSettings(saved: Record<string, unknown> | null): Record<string, unknown> {
+	if (!saved) return {};
+	const { updateFrontmatter, ...rest } = saved;
+	if (typeof updateFrontmatter === "boolean") {
+		rest.updateCurrentLocation ??= updateFrontmatter;
+		rest.updateLastRead ??= updateFrontmatter;
+	}
+	return rest;
 }

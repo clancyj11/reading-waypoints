@@ -230,3 +230,58 @@ test("isCurrentlyReading: has a last-read date and isn't finished", () => {
 test("textValue: text and numbers only", () => {
   assert.deepEqual(["xii", 142, null, undefined, {}, ["a"]].map(w.textValue), ["xii", "142", "", "", "", ""]);
 });
+
+test("heatmap: waypointTimes lists the first line of each waypoint", () => {
+  const src = "# Book\n\n## Waypoints\n\n- 2026-12-01 20:15\n\t- p. 10\n- 2026-12-03 08:00\n\n## Quotes\n\n- 2026-01-01 not a waypoint\n";
+  assert.deepEqual(w.waypointTimes(src, { path: ["Waypoints"], level: 2 }), ["2026-12-01 20:15", "2026-12-03 08:00"]);
+  assert.deepEqual(w.waypointTimes("# Book\n", { path: ["Waypoints"], level: 2 }), []);
+});
+
+test("heatmap: dayInText finds a date anywhere", () => {
+  assert.equal(w.dayInText("[[2026-12-09]] 20:15"), "2026-12-09");
+  assert.equal(w.dayInText("Introduction"), "");
+  assert.equal(w.dayInText("12026-12-09"), "");
+});
+
+test("heatmap: collectReadingDays counts waypoints, and last-read only when no waypoint that day", () => {
+  const days = w.collectReadingDays([
+    { name: "A", waypointDays: ["2026-12-01", "2026-12-01", ""], lastRead: "2026-12-01" },
+    { name: "B", waypointDays: [], lastRead: "2026-12-01" },
+    { name: "C", waypointDays: ["2026-11-30"], lastRead: "2026-12-02" },
+  ]);
+  assert.deepEqual(days.get("2026-12-01"), { count: 3, books: ["A", "B"] });
+  assert.deepEqual(days.get("2026-11-30"), { count: 1, books: ["C"] });
+  assert.deepEqual(days.get("2026-12-02"), { count: 1, books: ["C"] });
+  assert.equal(days.size, 3);
+});
+
+test("heatmap: weeks end with today's week and blank out the future", () => {
+  // 2026-12-09 is a Wednesday.
+  const sun = w.heatmapWeeks("2026-12-09", 2, 0);
+  assert.deepEqual(sun[0], ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
+  assert.deepEqual(sun[1], ["2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "", "", ""]);
+  const mon = w.heatmapWeeks("2026-12-09", 53, 1);
+  assert.equal(mon.length, 53);
+  assert.equal(mon[52][0], "2026-12-07");
+  assert.equal(mon[52][2], "2026-12-09");
+  assert.equal(mon[0][0], "2025-12-08");
+  assert.equal(w.heatmapWeeks("2027-01-03", 1, 0)[0][0], "2027-01-03"); // crosses a year
+});
+
+test("heatmap: levels and streaks", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 9].map(w.heatLevel), [0, 1, 2, 3, 4, 4]);
+  const days = new Set(["2026-12-06", "2026-12-07", "2026-12-08"]);
+  assert.equal(w.currentStreak(days, "2026-12-09"), 3); // today not read yet
+  assert.equal(w.currentStreak(new Set([...days, "2026-12-09"]), "2026-12-09"), 4);
+  assert.equal(w.currentStreak(days, "2026-12-10"), 0);
+  assert.equal(w.addDays("2026-12-31", 1), "2027-01-01");
+});
+
+test("settings: the old single toggle carries over to both new toggles", () => {
+  assert.deepEqual(w.migrateSettings({ updateFrontmatter: false, lastReadProperty: "last" }),
+    { updateCurrentLocation: false, updateLastRead: false, lastReadProperty: "last" });
+  assert.deepEqual(w.migrateSettings({ updateFrontmatter: true }), { updateCurrentLocation: true, updateLastRead: true });
+  assert.deepEqual(w.migrateSettings({ updateFrontmatter: true, updateLastRead: false }), { updateCurrentLocation: true, updateLastRead: false });
+  assert.deepEqual(w.migrateSettings({ bookValue: "books" }), { bookValue: "books" });
+  assert.deepEqual(w.migrateSettings(null), {});
+});

@@ -2,8 +2,9 @@ import { MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf, moment } from "obsi
 import { bookLocationType, frontmatterOf, isBook, listBooks } from "./books";
 import { NotePickerModal, WaypointModal } from "./modals";
 import { PANEL_VIEW_TYPE, ReadingPanel } from "./panel";
+import { HEATMAP_CODE_BLOCK, HeatmapBlock } from "./heatmap";
 import { DEFAULT_SETTINGS, WaypointSettingTab, WaypointSettings } from "./settings";
-import { LocationType, formatLocation, headingTarget, insertWaypoint, lastLocation, locationValue, renderWaypoint, textValue } from "./waypoint";
+import { LocationType, formatLocation, migrateSettings, headingTarget, insertWaypoint, lastLocation, locationValue, renderWaypoint, textValue } from "./waypoint";
 
 declare global {
 	interface Window {
@@ -13,12 +14,17 @@ declare global {
 
 export default class ReadingWaypointsPlugin extends Plugin {
 	settings: WaypointSettings = { ...DEFAULT_SETTINGS };
+	readonly heatmapBlocks = new Set<HeatmapBlock>();
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		this.addSettingTab(new WaypointSettingTab(this.app, this));
 
 		this.registerView(PANEL_VIEW_TYPE, (leaf) => new ReadingPanel(leaf, this));
+
+		this.registerMarkdownCodeBlockProcessor(HEATMAP_CODE_BLOCK, (_source, el, ctx) => {
+			ctx.addChild(new HeatmapBlock(el, this));
+		});
 
 		this.addRibbonIcon("bookmark-plus", "Add waypoint", () => this.addWaypoint());
 
@@ -47,7 +53,8 @@ export default class ReadingWaypointsPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<WaypointSettings> | null) };
+		const saved = migrateSettings((await this.loadData()) as Record<string, unknown> | null);
+		this.settings = { ...DEFAULT_SETTINGS, ...(saved as Partial<WaypointSettings>) };
 	}
 
 	async saveSettings(): Promise<void> {
@@ -55,6 +62,7 @@ export default class ReadingWaypointsPlugin extends Plugin {
 		for (const leaf of this.app.workspace.getLeavesOfType(PANEL_VIEW_TYPE)) {
 			if (leaf.view instanceof ReadingPanel) leaf.view.refreshSoon();
 		}
+		for (const block of this.heatmapBlocks) block.refreshSoon();
 	}
 
 	private async openPanel(): Promise<void> {
@@ -91,7 +99,7 @@ export default class ReadingWaypointsPlugin extends Plugin {
 	async openWaypointModal(book: TFile): Promise<void> {
 		const type = bookLocationType(this.app, book, this.settings);
 		const content = await this.app.vault.cachedRead(book);
-		const stored = frontmatterOf(this.app, book)[this.settings.currentLocationProperty];
+		const stored = this.settings.trackProgress ? frontmatterOf(this.app, book)[this.settings.currentLocationProperty] : undefined;
 		new WaypointModal(this.app, {
 			title: book.basename,
 			locationType: type,
@@ -112,12 +120,13 @@ export default class ReadingWaypointsPlugin extends Plugin {
 		}
 		await this.app.vault.process(book, (content) => insertWaypoint(content, block, headingTarget(settings)));
 
-		if (settings.updateFrontmatter) {
+		const updateLocation = settings.trackProgress && settings.updateCurrentLocation;
+		if (updateLocation || settings.updateLastRead) {
 			try {
 				await this.app.fileManager.processFrontMatter(book, (fm: Record<string, unknown>) => {
 					const value = locationValue(location);
-					if (value !== "") fm[settings.currentLocationProperty] = value;
-					fm[settings.lastReadProperty] = now.format("YYYY-MM-DD");
+					if (updateLocation && value !== "") fm[settings.currentLocationProperty] = value;
+					if (settings.updateLastRead) fm[settings.lastReadProperty] = now.format("YYYY-MM-DD");
 				});
 			} catch (e) {
 				// The waypoint itself is saved. Rethrowing would invite a retry and a duplicate entry.

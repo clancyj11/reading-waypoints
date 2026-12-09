@@ -55,12 +55,12 @@ Origin: grew out of a broader idea for an Adler-style reading companion. That wa
    - Must work on mobile.
 2. **Add waypoint to current book** (command, only available when the active note is a book).
 3. **Currently Reading panel** (sidebar ItemView + "open panel" command):
-   - Lists books in progress: the last-read property has a date **and** the finished property is not true. Every waypoint sets the last-read date (when frontmatter updates are on), so books appear without any setup.
+   - Lists books in progress: the last-read property has a date **and** the finished property is not true. Every waypoint sets the last-read date (when that update is on), so books appear without any setup.
    - Finished means a ticked checkbox, `true`, `yes` or a date. Missing, empty or `false` means not finished.
    - Sorted by last-read date, newest first.
    - Each row shows the title (click to open), a progress bar when it can be computed, the last waypoint, days since last read, and a "+" button to add a waypoint.
    - Refreshes on metadata-cache changes (debounced).
-4. **Frontmatter updates** (toggleable). On each waypoint, set `current-location` and `last-read`. Read `total-pages` for progress. All property names are configurable.
+4. **Frontmatter updates** (one toggle each, since 0.2; the old single toggle carries over to both). On each waypoint, set `current-location` and `last-read`. Read `total-pages` for progress. All property names are configurable.
 
 ## Book identification (configurable)
 Mode: **tag** (default, e.g. `book`, matching nested tags like `books/non-fiction` if the value is `books`), **folder** (path prefix) or **frontmatter property** (property exists, or equals a value).
@@ -99,17 +99,26 @@ Progress:
 | Excluded folders | none (one folder path per line) |
 | Location-type property | `location-type` |
 | Default location type | page |
-| Update frontmatter on waypoint | on |
+| Track progress (progress bars; hides location/total settings when off) | on |
+| Update current location on waypoint | on |
+| Update last-read date on waypoint | on |
 | Current-location property | `current-location` |
 | Last-read property | `last-read` (date only) |
 | Finished property | `completed` (read only) |
 | Total-pages property | `total-pages` |
 
+## Reading heatmap (0.2)
+- Off by default, behind the **Show reading heatmap** setting.
+- Shown at the top of the currently reading panel, and in notes through a `reading-heatmap` code block.
+- A day is read when any book (finished or not) has a waypoint dated that day, or has that day as its last-read date. Waypoint dates are read with the date and time format, falling back to the first `YYYY-MM-DD` in the line.
+- Shade = waypoints that day (a last-read date with no waypoint that day counts as one), capped at four levels. Uses the theme accent colour.
+- Shows as many weeks as fit, up to 53. Weeks start on the locale's first day. Footer: days read in the range, current streak, legend.
+- Hover lists the books; click opens the book, or a menu when there are several.
+
 ## Out of scope for v1
-Reading statistics and heatmaps, highlight import, export to Simple Flashcards, reading-method structure (Adler), syncing with external services.
+Reading statistics, highlight import, export to Simple Flashcards, reading-method structure (Adler), syncing with external services.
 
 ## Later ideas
 - Export waypoints or notes as Simple Flashcards cards.
-- A reading timeline / calendar heatmap.
 - Embedding today's waypoints in the daily note.
 - An optional Adler template layered on top (personal use).

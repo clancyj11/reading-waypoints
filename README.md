@@ -60,6 +60,17 @@ happens with your first waypoint. It leaves the list when you check its
 `completed` property. Each book shows its progress, last waypoint and when you last
 read it. Click the title to open the note, or **+** to add a waypoint.
 
+## Reading heatmap
+
+Turn on **Show reading heatmap** in the settings to see the days you read as a GitHub-style grid. It shows at the top of the currently reading panel, as many weeks as fit, and in any note where you add this code block:
+
+````
+```reading-heatmap
+```
+````
+
+A day counts as read when a book has a waypoint dated that day, or when that day is the book's last read date. Darker squares mean more waypoints. Hover over a square to see which books you read, and click it to open them. The heatmap is off by default.
+
 ## Properties
 
 | Property | Example | Used for |
@@ -72,8 +83,10 @@ read it. Click the title to open the note, or **+** to add a waypoint.
 | `completed` | `true` | Takes the book out of the panel. Also accepts `yes` or a date |
 
 You can rename all of these except `total-location` in settings. To stop the
-plugin changing properties, turn off **Update properties**. New books then
-only appear in the panel if you fill in `last-read` yourself. Books tracked by
+plugin changing a property, turn off **Update current location** or **Update
+last read date**. If you don't want progress bars at all, turn off **Track
+progress**, which also hides the current location and total pages settings. With the last read date off, new books only appear in the
+panel if you fill in `last-read` yourself. Books tracked by
 chapter don't show a progress bar.
 
 ## Development

@@ -11,11 +11,14 @@ export interface WaypointSettings extends HeadingSettings {
 	excludedFolders: string[];
 	locationTypeProperty: string;
 	defaultLocationType: LocationType;
-	updateFrontmatter: boolean;
+	trackProgress: boolean;
+	updateCurrentLocation: boolean;
+	updateLastRead: boolean;
 	currentLocationProperty: string;
 	lastReadProperty: string;
 	finishedProperty: string;
 	totalPagesProperty: string;
+	showHeatmap: boolean;
 }
 
 export const DEFAULT_SETTINGS: WaypointSettings = {
@@ -30,11 +33,14 @@ export const DEFAULT_SETTINGS: WaypointSettings = {
 	excludedFolders: [],
 	locationTypeProperty: "location-type",
 	defaultLocationType: "page",
-	updateFrontmatter: true,
+	trackProgress: true,
+	updateCurrentLocation: true,
+	updateLastRead: true,
 	currentLocationProperty: "current-location",
 	lastReadProperty: "last-read",
 	finishedProperty: "completed",
 	totalPagesProperty: "total-pages",
+	showHeatmap: false,
 };
 
 const BOOK_VALUE_HELP: Record<BookMode, string> = {
@@ -55,7 +61,7 @@ interface Section {
 }
 
 /** Changing these alters what other rows show, so the tab has to be redrawn. */
-const REDRAW_KEYS: string[] = ["headingSource", "bookMode"] satisfies Key[];
+const REDRAW_KEYS: string[] = ["headingSource", "bookMode", "trackProgress"] satisfies Key[];
 
 /**
  * The settings are described once, in sections(). Obsidian 1.13 and later draws them from
@@ -70,6 +76,7 @@ export class WaypointSettingTab extends PluginSettingTab {
 	private sections(): Section[] {
 		const { settings } = this.plugin;
 		const manual = () => settings.headingSource === "manual";
+		const tracking = () => settings.trackProgress;
 		return [
 			{
 				rows: [
@@ -135,17 +142,43 @@ export class WaypointSettingTab extends PluginSettingTab {
 				],
 			},
 			{
-				heading: "Progress properties",
+				heading: "Reading properties",
 				rows: [
 					{
-						name: "Update properties",
-						desc: "Save the current location and the date in the book note with each waypoint.",
-						control: { type: "toggle", key: "updateFrontmatter" },
+						name: "Update last read date",
+						desc: "Save today's date in the book note with each waypoint.",
+						control: { type: "toggle", key: "updateLastRead" },
 					},
-					this.textRow("Current location property", "", "currentLocationProperty"),
-					this.textRow("Last read property", "Books with a date here are listed in the currently reading panel.", "lastReadProperty"),
+					this.textRow("Last read property", "Books with a date here are listed in the currently reading panel, even when the toggle above is off.", "lastReadProperty"),
 					this.textRow("Finished property", "Books where this is checked are left out of the panel. Never changed.", "finishedProperty"),
-					this.textRow("Total pages property", "Read to work out progress. Never changed.", "totalPagesProperty"),
+				],
+			},
+			{
+				heading: "Progress",
+				rows: [
+					{
+						name: "Track progress",
+						desc: "Show a progress bar for each book in the currently reading panel, worked out from the current location and total pages.",
+						control: { type: "toggle", key: "trackProgress" },
+					},
+					{
+						name: "Update current location",
+						desc: "Save the location in the book note with each waypoint.",
+						control: { type: "toggle", key: "updateCurrentLocation" },
+						visible: tracking,
+					},
+					{ ...this.textRow("Current location property", "Read to work out progress, even when the toggle above is off.", "currentLocationProperty"), visible: tracking },
+					{ ...this.textRow("Total pages property", "Read to work out progress. Never changed.", "totalPagesProperty"), visible: tracking },
+				],
+			},
+			{
+				heading: "Reading heatmap",
+				rows: [
+					{
+						name: "Show reading heatmap",
+						desc: "Show the days you read as a grid at the top of the currently reading panel. You can also put it in any note with a reading-heatmap code block. Days come from the dates of your waypoints and from the last read property.",
+						control: { type: "toggle", key: "showHeatmap" },
+					},
 				],
 			},
 		];

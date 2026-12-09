@@ -1,7 +1,8 @@
 import { ItemView, Keymap, TFile, WorkspaceLeaf, debounce, setIcon } from "obsidian";
 import { bookLocationType, frontmatterOf, listCurrentBooks } from "./books";
+import { HeatmapHolder, readReadingDays } from "./heatmap";
 import type ReadingWaypointsPlugin from "./main";
-import { dateValue, daysBetween, daysLabel, headingTarget, lastLocation, lastWaypoint, progressFraction } from "./waypoint";
+import { ReadingDay, dateValue, daysBetween, daysLabel, headingTarget, lastLocation, lastWaypoint, progressFraction } from "./waypoint";
 
 export const PANEL_VIEW_TYPE = "reading-waypoints-panel";
 
@@ -15,10 +16,12 @@ interface BookRow {
 export class ReadingPanel extends ItemView {
 	/** Counts refreshes, so a slow one can't overwrite the result of a newer one. */
 	private run = 0;
+	private heatmap: HeatmapHolder;
 	readonly refreshSoon = debounce(() => void this.refresh(), 500, true);
 
 	constructor(leaf: WorkspaceLeaf, private plugin: ReadingWaypointsPlugin) {
 		super(leaf);
+		this.heatmap = new HeatmapHolder(this.app, this);
 		this.icon = "book-open";
 	}
 
@@ -49,8 +52,11 @@ export class ReadingPanel extends ItemView {
 		const run = ++this.run;
 		const { settings } = this.plugin;
 		const books = listCurrentBooks(this.app, settings);
-		const rows = await Promise.all(books.map((file) => this.readRow(file)));
-		if (run === this.run) this.render(rows);
+		const [rows, days] = await Promise.all([
+			Promise.all(books.map((file) => this.readRow(file))),
+			settings.showHeatmap ? readReadingDays(this.app, settings) : null,
+		]);
+		if (run === this.run) this.render(rows, days);
 	}
 
 	private async readRow(file: TFile): Promise<BookRow> {
@@ -68,15 +74,21 @@ export class ReadingPanel extends ItemView {
 
 		return {
 			file,
-			progress: progressFraction(type, current, total),
+			progress: settings.trackProgress ? progressFraction(type, current, total) : null,
 			last: waypoint ? waypoint.detail || waypoint.dateTime : "",
 			lastRead: days === null ? "" : daysLabel(days),
 		};
 	}
 
-	private render(rows: BookRow[]): void {
+	private render(rows: BookRow[], days: Map<string, ReadingDay> | null): void {
 		const { contentEl, plugin } = this;
+		this.heatmap.clear();
 		contentEl.empty();
+
+		if (days) {
+			const section = contentEl.createDiv({ cls: "reading-waypoints-heatmap-section" });
+			this.heatmap.show(section, days);
+		}
 
 		if (!rows.length) {
 			const { lastReadProperty, finishedProperty } = plugin.settings;
