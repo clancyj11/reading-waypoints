@@ -1,7 +1,8 @@
 # Reading Waypoints
 
 Log where you are in a book, when, and a short thought, straight into the
-book's own note in Obsidian. Works the same for paper books and ebooks.
+book's own note in Obsidian. Then see every book you're reading in one panel.
+Works the same for paper books and ebooks.
 
 ## Install
 
@@ -51,16 +52,29 @@ doesn't have one. To use another heading, set **Heading source** in settings:
   Headings containing a placeholder, such as `# {{title}}`, can't be chosen,
   but the headings under them can.
 
+## Currently reading panel
+
+Run **Open currently reading panel** to list the books you're reading, most
+recent first. A book appears once its `last-read` property has a date, which
+happens with your first waypoint. It leaves the list when you check its
+`completed` property. Each book shows its progress, last waypoint and when you last
+read it. Click the title to open the note, or **+** to add a waypoint.
+
 ## Properties
 
 | Property | Example | Used for |
 |----------|---------|----------|
 | `location-type` | `percent` | `page` (default), `percent`, `location` (Kindle) or `chapter` |
+| `total-pages` | `336` | Works out progress for pages and Kindle locations |
+| `total-location` | `5120` | Used instead of `total-pages` for Kindle locations, if present |
 | `current-location` | `142` | Set with each waypoint that has a location |
-| `last-read` | `2026-12-09` | Set with each waypoint |
+| `last-read` | `2026-12-09` | Set with each waypoint. Puts the book in the panel |
+| `completed` | `true` | Takes the book out of the panel. Also accepts `yes` or a date |
 
-You can rename these in settings. To stop the plugin changing properties, turn
-off **Update properties**.
+You can rename all of these except `total-location` in settings. To stop the
+plugin changing properties, turn off **Update properties**. New books then
+only appear in the panel if you fill in `last-read` yourself. Books tracked by
+chapter don't show a progress bar.
 
 ## Development
 

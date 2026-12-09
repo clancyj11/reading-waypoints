@@ -1,7 +1,7 @@
 # Reading Waypoints — Obsidian Plugin Spec (v1)
 
 ## Purpose
-A standalone Obsidian plugin for quickly logging reading "waypoints" (where you are in a book, when, and a short thought) into the book's own note. Not tied to a particular reading method; works the same for paper books and ebooks.
+A standalone Obsidian plugin for quickly logging reading "waypoints" (where you are in a book, when, and a short thought) into the book's own note, and for seeing every book in progress at a glance. Not tied to a particular reading method; works the same for paper books and ebooks.
 
 Origin: grew out of a broader idea for an Adler-style reading companion. That was dropped as too prescriptive for most users. Waypoints is the general-purpose piece.
 
@@ -54,7 +54,13 @@ Origin: grew out of a broader idea for an Adler-style reading companion. That wa
    - A modal with a location input (placeholder shows the last location) and a note textarea. Enter submits; Shift+Enter adds a newline.
    - Must work on mobile.
 2. **Add waypoint to current book** (command, only available when the active note is a book).
-3. **Frontmatter updates** (toggleable). On each waypoint, set `current-location` and `last-read`. All property names are configurable.
+3. **Currently Reading panel** (sidebar ItemView + "open panel" command):
+   - Lists books in progress: the last-read property has a date **and** the finished property is not true. Every waypoint sets the last-read date (when frontmatter updates are on), so books appear without any setup.
+   - Finished means a ticked checkbox, `true`, `yes` or a date. Missing, empty or `false` means not finished.
+   - Sorted by last-read date, newest first.
+   - Each row shows the title (click to open), a progress bar when it can be computed, the last waypoint, days since last read, and a "+" button to add a waypoint.
+   - Refreshes on metadata-cache changes (debounced).
+4. **Frontmatter updates** (toggleable). On each waypoint, set `current-location` and `last-read`. Read `total-pages` for progress. All property names are configurable.
 
 ## Book identification (configurable)
 Mode: **tag** (default, e.g. `book`, matching nested tags like `books/non-fiction` if the value is `books`), **folder** (path prefix) or **frontmatter property** (property exists, or equals a value).
@@ -63,6 +69,11 @@ Notes in a template folder (core Templates or Templater), and the chosen book te
 
 ## Location types
 `page` (default), `percent`, `location` (Kindle), `chapter`. Set per book through a frontmatter property (default name `location-type`). Accepted aliases: paper/print/pdf → page; kindle/loc → location; % → percent; ch → chapter. Falls back to the default type in settings.
+
+Progress:
+- percent → the value itself
+- page/location → `current-location / total-pages` (for Kindle locations, `total-location` is used instead if present)
+- chapter → no bar
 
 ## Template-based heading selection (settings UI)
 - **Heading source** toggle: Manual / From book template.
@@ -91,12 +102,13 @@ Notes in a template folder (core Templates or Templater), and the chosen book te
 | Update frontmatter on waypoint | on |
 | Current-location property | `current-location` |
 | Last-read property | `last-read` (date only) |
+| Finished property | `completed` (read only) |
+| Total-pages property | `total-pages` |
 
 ## Out of scope for v1
 Reading statistics and heatmaps, highlight import, export to Simple Flashcards, reading-method structure (Adler), syncing with external services.
 
 ## Later ideas
-- A Currently Reading panel: a sidebar listing books in progress, with a progress bar, last waypoint, days since last read and a button to add a waypoint. Built, then dropped from v1 to keep the plugin to adding waypoints; the code is in commit `d4d228c`.
 - Export waypoints or notes as Simple Flashcards cards.
 - A reading timeline / calendar heatmap.
 - Embedding today's waypoints in the daily note.

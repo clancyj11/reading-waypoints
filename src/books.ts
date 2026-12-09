@@ -1,7 +1,7 @@
 import { App, TFile, getAllTags } from "obsidian";
 import { WaypointSettings } from "./settings";
 import { isTemplate } from "./templates";
-import { LocationType, inAnyFolder, matchesFolder, matchesProperty, matchesTag, normaliseLocationType } from "./waypoint";
+import { LocationType, dateValue, inAnyFolder, isCurrentlyReading, matchesFolder, matchesProperty, matchesTag, normaliseLocationType } from "./waypoint";
 
 export function frontmatterOf(app: App, file: TFile): Record<string, unknown> {
 	return app.metadataCache.getFileCache(file)?.frontmatter ?? {};
@@ -28,6 +28,14 @@ export function listBooks(app: App, settings: WaypointSettings): TFile[] {
 	return app.vault.getMarkdownFiles()
 		.filter((file) => isBook(app, file, settings))
 		.sort((a, b) => b.stat.mtime - a.stat.mtime);
+}
+
+/** Books in progress, most recently read first. */
+export function listCurrentBooks(app: App, settings: WaypointSettings): TFile[] {
+	const lastRead = (file: TFile) => dateValue(frontmatterOf(app, file)[settings.lastReadProperty]);
+	return listBooks(app, settings)
+		.filter((file) => isCurrentlyReading(frontmatterOf(app, file), settings))
+		.sort((a, b) => lastRead(b).localeCompare(lastRead(a)));
 }
 
 export function bookLocationType(app: App, file: TFile, settings: WaypointSettings): LocationType {

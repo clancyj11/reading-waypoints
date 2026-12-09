@@ -14,6 +14,8 @@ export interface WaypointSettings extends HeadingSettings {
 	updateFrontmatter: boolean;
 	currentLocationProperty: string;
 	lastReadProperty: string;
+	finishedProperty: string;
+	totalPagesProperty: string;
 }
 
 export const DEFAULT_SETTINGS: WaypointSettings = {
@@ -31,6 +33,8 @@ export const DEFAULT_SETTINGS: WaypointSettings = {
 	updateFrontmatter: true,
 	currentLocationProperty: "current-location",
 	lastReadProperty: "last-read",
+	finishedProperty: "completed",
+	totalPagesProperty: "total-pages",
 };
 
 const BOOK_VALUE_HELP: Record<BookMode, string> = {
@@ -132,7 +136,7 @@ export class WaypointSettingTab extends PluginSettingTab {
 
 		this.textSetting("Location type property", "Set this in a book note to page, percent, location or chapter.", "locationTypeProperty");
 
-		new Setting(containerEl).setName("Note properties").setHeading();
+		new Setting(containerEl).setName("Progress properties").setHeading();
 
 		new Setting(containerEl)
 			.setName("Update properties")
@@ -145,7 +149,9 @@ export class WaypointSettingTab extends PluginSettingTab {
 				}));
 
 		this.textSetting("Current location property", "", "currentLocationProperty");
-		this.textSetting("Last read property", "", "lastReadProperty");
+		this.textSetting("Last read property", "Books with a date here are listed in the currently reading panel.", "lastReadProperty");
+		this.textSetting("Finished property", "Books where this is checked are left out of the panel. Never changed.", "finishedProperty");
+		this.textSetting("Total pages property", "Read to work out progress. Never changed.", "totalPagesProperty");
 	}
 
 	private manualHeadingSettings(): void {

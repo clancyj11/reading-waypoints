@@ -113,6 +113,17 @@ test("two headings with the name: one is added at the end, then reused", () => {
   assert.equal(w.insertWaypoint(once, block, t), src + "\n## Scratchpad\n\n" + B + "\n" + B + "\n");
 });
 
+test("lastWaypoint reads newest entry", () => {
+  const src = "## Waypoints\n- a\n\t- p. 1: one\n- b\n\t- p. 9: two\n";
+  assert.deepEqual(w.lastWaypoint(src, { path: ["Waypoints"], level: 2 }), { dateTime: "b", detail: "p. 9: two" });
+});
+
+test("progress", () => {
+  assert.equal(w.progressFraction("page", 50, 200), 0.25);
+  assert.equal(w.progressFraction("percent", "42", null), 0.42);
+  assert.equal(w.progressFraction("chapter", 3, 10), null);
+});
+
 test("locationValue: numbers become numbers, other text is kept", () => {
   assert.equal(w.locationValue("p. 142"), 142);
   assert.equal(w.locationValue("42.5%"), 42.5);
@@ -180,6 +191,14 @@ test("isTemplatePath: template folders and the chosen template note", () => {
   assert.ok(!w.isTemplatePath("Book.md", [], ""));
 });
 
+test("daysBetween and daysLabel", () => {
+  assert.equal(w.daysBetween("2026-12-05", "2026-12-09"), 4);
+  assert.equal(w.daysBetween("2026-02-28T23:59", "2026-03-01"), 1);
+  assert.equal(w.daysBetween("", "2026-12-09"), null);
+  assert.equal(w.daysBetween("Dec 5", "2026-12-09"), null);
+  assert.deepEqual([-1, 0, 1, 4].map(w.daysLabel), ["today", "today", "yesterday", "4 days ago"]);
+});
+
 test("excluded folders: parsed one per line, matched on folder boundaries", () => {
   const folders = w.parseFolderList(" /Templates/ \r\n\n  Archive/Old books\n/\n");
   assert.deepEqual(folders, ["Templates", "Archive/Old books"]);
@@ -189,4 +208,21 @@ test("excluded folders: parsed one per line, matched on folder boundaries", () =
   assert.ok(!w.inAnyFolder("Templates2/x.md", folders));
   assert.ok(!w.inAnyFolder("Archive/x.md", folders));
   assert.ok(!w.inAnyFolder("Templates/x.md", []));
+});
+
+test("dateValue: date strings, datetimes and Date objects only", () => {
+  assert.equal(w.dateValue("2026-12-05"), "2026-12-05");
+  assert.equal(w.dateValue(" 2026-12-05T20:15:00 "), "2026-12-05");
+  assert.equal(w.dateValue(new Date("2026-12-05T00:00:00Z")), "2026-12-05");
+  for (const v of [null, undefined, "", "soon", "2026-13-45", 2026, true, new Date("x")]) assert.equal(w.dateValue(v), "", String(v));
+});
+
+test("isCurrentlyReading: has a last-read date and isn't finished", () => {
+  const s = { lastReadProperty: "last", finishedProperty: "completed" };
+  const reading = fm => w.isCurrentlyReading(fm, s);
+  for (const completed of [false, "false", "no", null, "", undefined]) assert.ok(reading({ last: "2026-12-05", completed }), String(completed));
+  assert.ok(reading({ last: "2026-12-05" }));
+  for (const completed of [true, "true", "Yes", "2026-12-06"]) assert.ok(!reading({ last: "2026-12-05", completed }), String(completed));
+  for (const last of [null, "", "soon", undefined]) assert.ok(!reading({ last, completed: false }), String(last));
+  assert.ok(!reading({ "last-read": "2026-12-05" }));
 });
